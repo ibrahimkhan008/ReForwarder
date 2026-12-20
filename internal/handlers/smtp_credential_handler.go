@@ -65,6 +65,13 @@ type CreateSMTPCredentialRequest struct {
 		DomainScope    string   `json:"domain_scope"`
 		Domain         string   `json:"domain"`
 		ConnectionType string   `json:"connection_type"`
+		// AllowedDomains is the limited-scope sender-domain allowlist: the
+		// explicit list of domains the credential may send as, with NO
+		// workspace ownership verification (the creator allowlisted them — a
+		// dedicated sending domain that is not verified in the workspace must
+		// still work through the credential). Consulted only when
+		// domain_scope is "limited"; at least one domain is required there.
+		AllowedDomains []string `json:"allowed_domains"`
 		// Hostname is the optional display-hostname override: when set, the
 		// generated SMTP connection configuration shows it as the host (both
 		// connection types); empty keeps the server-derived host. Never
@@ -138,11 +145,13 @@ func (h *SMTPCredentialHandler) Create(c *okapi.Context, req *CreateSMTPCredenti
 
 	domainScope := req.Body.DomainScope
 	domain := ""
+	var allowedDomains []string
 	switch domainScope {
 	case "":
 		domainScope = smtprelay.DomainScopeMultiple
 	case smtprelay.DomainScopeMultiple:
-		// The domain carries no meaning for a multiple-scope credential.
+		// The domain and the allowlist carry no meaning for a multiple-scope
+		// credential (the allowlist stays nil).
 		domain = ""
 	case smtprelay.DomainScopeSingle:
 		domain = strings.ToLower(strings.TrimSpace(req.Body.Domain))
@@ -155,13 +164,31 @@ func (h *SMTPCredentialHandler) Create(c *okapi.Context, req *CreateSMTPCredenti
 		if !h.domainRepo.IsOwnershipVerifiedInWorkspace(*scope.WorkspaceID, domain) {
 			return c.AbortBadRequest(fmt.Sprintf("domain %s is not an ownership-verified domain of this workspace", domain))
 		}
+	case smtprelay.DomainScopeLimited:
+		// Limited allowlist: the creator explicitly allowlists the domains the
+		// credential may send as. NO workspace ownership verification applies
+		// here — that is the feature (a dedicated sending domain that is not
+		// verified in the workspace must still work through the credential),
+		// an explicit operator decision for the public SMTP offering. The
+		// domain repository is deliberately not consulted. At least one
+		// non-empty entry is required up front; per-entry shape validation and
+		// deduplication stay with the service (ErrInvalidDomains → 400).
+		allowedDomains = make([]string, 0, len(req.Body.AllowedDomains))
+		for _, d := range req.Body.AllowedDomains {
+			if t := strings.ToLower(strings.TrimSpace(d)); t != "" {
+				allowedDomains = append(allowedDomains, t)
+			}
+		}
+		if len(allowedDomains) == 0 {
+			return c.AbortBadRequest("at least one domain is required for limited scope")
+		}
 	default:
-		return c.AbortBadRequest(`domain_scope must be "", "multiple" or "single"`)
+		return c.AbortBadRequest(`domain_scope must be "", "multiple", "limited" or "single"`)
 	}
 
 	username, password, cred, err := h.service.GenerateCredentialWithOpts(
 		scope.UserID, *scope.WorkspaceID, req.Body.Name, req.Body.AllowedIPs,
-		req.Body.Username, domainScope, domain, connectionType, hostname)
+		req.Body.Username, domainScope, domain, connectionType, hostname, allowedDomains)
 	if err != nil {
 		switch {
 		case errors.Is(err, smtprelay.ErrUsernameTaken):
@@ -170,7 +197,7 @@ func (h *SMTPCredentialHandler) Create(c *okapi.Context, req *CreateSMTPCredenti
 			return c.AbortBadRequest("invalid username: must be 3-64 characters of [a-z0-9._-] starting with a letter or digit", err)
 		case errors.Is(err, smtprelay.ErrInvalidName):
 			return c.AbortBadRequest(err.Error(), err)
-		case errors.Is(err, smtprelay.ErrInvalidDomainScope), errors.Is(err, smtprelay.ErrDomainRequired), errors.Is(err, smtprelay.ErrInvalidConnectionType), errors.Is(err, smtprelay.ErrInvalidHostname):
+		case errors.Is(err, smtprelay.ErrInvalidDomainScope), errors.Is(err, smtprelay.ErrDomainRequired), errors.Is(err, smtprelay.ErrDomainsRequired), errors.Is(err, smtprelay.ErrInvalidDomains), errors.Is(err, smtprelay.ErrInvalidConnectionType), errors.Is(err, smtprelay.ErrInvalidHostname):
 			return c.AbortBadRequest(err.Error(), err)
 		default:
 			return c.AbortInternalServerError("failed to create SMTP credential", err)

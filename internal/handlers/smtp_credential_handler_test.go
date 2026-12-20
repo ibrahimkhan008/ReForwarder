@@ -410,3 +410,115 @@ func TestSMTPCredentialHostnameOverride(t *testing.T) {
 		}
 	})
 }
+
+// ---------- RF-F033 round 4: the limited allowlist scope ----------
+
+// The limited scope: the explicit allowlist is stored normalized and NO
+// workspace ownership verification applies — the creator allowlisted the
+// domains, so a dedicated sending domain that is not verified in the
+// workspace must still work through the credential (an explicit operator
+// decision for the public SMTP offering). The test server deliberately wires
+// no domain repository, so a 201 on a limited create proves the ownership
+// gate is bypassed entirely. An empty allowlist (or an invalid entry) is
+// refused with 400 and no row; allowed_domains sent under the multiple scope
+// is ignored and stored empty; the legacy single scope keeps its gate.
+func TestSMTPCredentialCreateLimitedDomains(t *testing.T) {
+	t.Run("create limited stores the normalized, deduplicated allowlist", func(t *testing.T) {
+		o, db := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+		rec := smtpCreateRequest(t, o, `{"name": "dedicated", "domain_scope": "limited", "allowed_domains": ["  Send.Dedicated.Example  ", "send.dedicated.example", "other.example"]}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create = %d: %s", rec.Code, rec.Body.String())
+		}
+		res := smtpDecodeCreate(t, rec)
+		stored := smtpStoredCredential(t, db, res.Data.ID)
+		if stored.DomainScope != smtprelay.DomainScopeLimited {
+			t.Fatalf("persisted domain_scope = %q, want %q", stored.DomainScope, smtprelay.DomainScopeLimited)
+		}
+		if stored.Domain != "" {
+			t.Fatalf("persisted domain = %q, want empty (the single domain carries no meaning for limited)", stored.Domain)
+		}
+		if len(stored.AllowedDomains) != 2 || stored.AllowedDomains[0] != "send.dedicated.example" || stored.AllowedDomains[1] != "other.example" {
+			t.Fatalf("persisted allowed_domains = %v, want [send.dedicated.example other.example]", stored.AllowedDomains)
+		}
+	})
+
+	t.Run("limited with an unverified domain is accepted (no ownership check)", func(t *testing.T) {
+		o, db := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+		// unverified.example is deliberately not verified anywhere: the 201 —
+		// with no domain repository wired at all — proves the ownership gate
+		// does not apply to the limited scope.
+		rec := smtpCreateRequest(t, o, `{"name": "unverified", "domain_scope": "limited", "allowed_domains": ["unverified.example"]}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create = %d: %s, want 201 without any ownership verification", rec.Code, rec.Body.String())
+		}
+		stored := smtpStoredCredential(t, db, smtpDecodeCreate(t, rec).Data.ID)
+		if len(stored.AllowedDomains) != 1 || stored.AllowedDomains[0] != "unverified.example" {
+			t.Fatalf("persisted allowed_domains = %v, want [unverified.example]", stored.AllowedDomains)
+		}
+	})
+
+	t.Run("limited with an empty allowlist is refused with no row", func(t *testing.T) {
+		for _, body := range []string{
+			`{"name": "empty", "domain_scope": "limited"}`,
+			`{"name": "empty", "domain_scope": "limited", "allowed_domains": []}`,
+			`{"name": "empty", "domain_scope": "limited", "allowed_domains": ["  ", ""]}`,
+		} {
+			o, db := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+			rec := smtpCreateRequest(t, o, body)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("create %s = %d: %s, want 400", body, rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), "at least one domain is required") {
+				t.Fatalf("error body does not name the empty allowlist: %s", rec.Body.String())
+			}
+			var n int64
+			if err := db.Model(&models.SMTPCredential{}).Count(&n).Error; err != nil {
+				t.Fatalf("count credentials: %v", err)
+			}
+			if n != 0 {
+				t.Fatalf("refused create still wrote %d credential row(s)", n)
+			}
+		}
+	})
+
+	t.Run("allowed_domains sent under the multiple scope is ignored and stored empty", func(t *testing.T) {
+		o, db := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+		rec := smtpCreateRequest(t, o, `{"name": "multi", "domain_scope": "multiple", "allowed_domains": ["ignored.example"]}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create = %d: %s", rec.Code, rec.Body.String())
+		}
+		stored := smtpStoredCredential(t, db, smtpDecodeCreate(t, rec).Data.ID)
+		if stored.DomainScope != smtprelay.DomainScopeMultiple || len(stored.AllowedDomains) != 0 || stored.Domain != "" {
+			t.Fatalf("persisted = (scope %q, domains %v, domain %q), want (multiple, [], \"\")", stored.DomainScope, stored.AllowedDomains, stored.Domain)
+		}
+	})
+
+	t.Run("an invalid allowlist entry is refused with no row", func(t *testing.T) {
+		o, db := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+		rec := smtpCreateRequest(t, o, `{"name": "bad", "domain_scope": "limited", "allowed_domains": ["a..b"]}`)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("create = %d: %s, want 400", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "invalid allowed_domains entry") {
+			t.Fatalf("error body does not name the invalid entry: %s", rec.Body.String())
+		}
+		var n int64
+		if err := db.Model(&models.SMTPCredential{}).Count(&n).Error; err != nil {
+			t.Fatalf("count credentials: %v", err)
+		}
+		if n != 0 {
+			t.Fatalf("refused create still wrote %d credential row(s)", n)
+		}
+	})
+
+	t.Run("legacy single scope keeps its domain-repo gate", func(t *testing.T) {
+		// The test server wires no domain repository, so a single-scope create
+		// still hits the "validation is unavailable" refusal — the legacy
+		// ownership-verification gate is intact.
+		o, _ := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+		rec := smtpCreateRequest(t, o, `{"name": "legacy", "domain_scope": "single", "domain": "legacy.example"}`)
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("create = %d: %s, want 500 (single scope keeps its domain-repo gate)", rec.Code, rec.Body.String())
+		}
+	})
+}

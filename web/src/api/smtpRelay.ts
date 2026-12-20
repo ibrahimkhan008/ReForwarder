@@ -12,6 +12,12 @@ export const smtpRelayApi = {
     if (payload.domain_scope) body.domain_scope = payload.domain_scope
     if (payload.connection_type) body.connection_type = payload.connection_type
     if (payload.domain) body.domain = payload.domain
+    // Limited-scope allowlist, presence idiom like the other optionals: the
+    // cleaned array goes out only when the scope is 'limited' and non-empty —
+    // never for 'multiple', which the server treats as any verified domain.
+    if (payload.domain_scope === 'limited' && payload.allowed_domains && payload.allowed_domains.length > 0) {
+      body.allowed_domains = payload.allowed_domains
+    }
     // Presence idiom like the other optionals: empty hostname means auto, so
     // omitting it is equivalent to sending it empty.
     if (payload.hostname) body.hostname = payload.hostname

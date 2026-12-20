@@ -31,6 +31,7 @@ import (
 
 	"github.com/goposta/posta/internal/models"
 	"github.com/goposta/posta/internal/storage/repositories"
+	"github.com/lib/pq"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -40,11 +41,18 @@ const SMTPUsernamePrefix = "smtp_"
 
 // Per-credential domain scope (RF-F033): "multiple" keeps the pre-existing
 // unrestricted behavior (any tenant-verified sender domain), "single" pins
-// the credential to exactly one domain — enforced at SMTP time on both
-// listeners (MSA + relay), fail-closed.
+// the credential to exactly one domain, and "limited" restricts the credential
+// to its explicit AllowedDomains allowlist — no workspace ownership
+// verification required (the creator allowlisted the domains; a dedicated
+// sending domain that is not verified in the workspace must still work
+// through the credential). All scopes are enforced at SMTP time on both
+// listeners (MSA + relay), fail-closed. "single" is legacy: new rows take
+// "limited", and the upgrade backfill migrates existing single rows to
+// limited (allowed_domains = [domain]).
 const (
 	DomainScopeMultiple = "multiple"
 	DomainScopeSingle   = "single"
+	DomainScopeLimited  = "limited"
 )
 
 // Per-credential connection type: which SMTP hostname the dashboard displays
@@ -66,6 +74,8 @@ var (
 	ErrInvalidName           = errors.New("invalid name")
 	ErrInvalidDomainScope    = errors.New("invalid domain_scope")
 	ErrDomainRequired        = errors.New("a domain is required when domain_scope is single")
+	ErrDomainsRequired       = errors.New("at least one domain is required when domain_scope is limited")
+	ErrInvalidDomains        = errors.New("invalid allowed_domains entry")
 	ErrInvalidConnectionType = errors.New("invalid connection_type")
 	ErrInvalidHostname       = errors.New("invalid hostname")
 )
@@ -137,21 +147,61 @@ func normalizeDomain(s string) string {
 
 // normalizeDomainScope validates a create-time domain scope: "" defaults to
 // "multiple" (unrestricted); "single" requires a non-empty normalized domain;
-// "multiple" forces the domain empty (it carries no meaning there). Any other
+// "multiple" forces the domain and the allowlist empty (neither carries any
+// meaning there); "limited" requires a non-empty normalized allowlist, forces
+// the single domain empty, and returns the cleaned list (each entry
+// trim+lowercased, shape-validated, deduplicated preserving order). Any other
 // scope value is refused.
-func normalizeDomainScope(domainScope, domain string) (string, string, error) {
+func normalizeDomainScope(domainScope, domain string, allowedDomains []string) (string, string, []string, error) {
 	switch domainScope {
 	case "", DomainScopeMultiple:
-		return DomainScopeMultiple, "", nil
+		return DomainScopeMultiple, "", []string{}, nil
 	case DomainScopeSingle:
 		d := normalizeDomain(domain)
 		if d == "" {
-			return "", "", ErrDomainRequired
+			return "", "", nil, ErrDomainRequired
 		}
-		return DomainScopeSingle, d, nil
+		return DomainScopeSingle, d, []string{}, nil
+	case DomainScopeLimited:
+		domains, err := normalizeAllowedDomains(allowedDomains)
+		if err != nil {
+			return "", "", nil, err
+		}
+		return DomainScopeLimited, "", domains, nil
 	default:
-		return "", "", fmt.Errorf("%w: %q (use \"\", \"multiple\" or \"single\")", ErrInvalidDomainScope, domainScope)
+		return "", "", nil, fmt.Errorf("%w: %q (use \"\", \"multiple\", \"limited\" or \"single\")", ErrInvalidDomainScope, domainScope)
 	}
+}
+
+// normalizeAllowedDomains cleans a limited-scope allowlist: each entry is
+// trimmed and lowercased, empty entries are dropped, the survivors are
+// deduplicated preserving first-occurrence order, and each is shape-validated
+// with validHostname (the same shape as the display-hostname override —
+// 1-253 characters of [a-z0-9._-] starting and ending with a letter or digit,
+// no empty labels). An invalid entry is refused with ErrInvalidDomains naming
+// it; a list empty after cleanup is refused with ErrDomainsRequired (a
+// limited credential that allows nothing would be a dead end — fail closed at
+// create time instead).
+func normalizeAllowedDomains(entries []string) ([]string, error) {
+	domains := make([]string, 0, len(entries))
+	seen := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		d := normalizeDomain(e)
+		if d == "" {
+			continue
+		}
+		if !validHostname(d) {
+			return nil, fmt.Errorf("%w: %q is not a valid domain (use 1-253 characters of [a-z0-9._-] starting and ending with a letter or digit, with no empty labels)", ErrInvalidDomains, e)
+		}
+		if !seen[d] {
+			seen[d] = true
+			domains = append(domains, d)
+		}
+	}
+	if len(domains) == 0 {
+		return nil, ErrDomainsRequired
+	}
+	return domains, nil
 }
 
 // normalizeConnectionType validates a create-time connection type: "" defaults
@@ -171,23 +221,26 @@ func normalizeConnectionType(s string) (string, error) {
 
 // GenerateCredential keeps the pre-scope signature: the username is generated
 // ("smtp_" + 16 hex chars), the credential is unrestricted ("multiple"),
-// carries the default internal connection type and no hostname override (the
-// displayed host is the server-derived one).
+// carries the default internal connection type, no hostname override (the
+// displayed host is the server-derived one) and no allowlist.
 func (s *CredentialService) GenerateCredential(userID, workspaceID uint, name string, allowedIPs []string) (username, password string, cred *models.SMTPCredential, err error) {
-	return s.GenerateCredentialWithOpts(userID, workspaceID, name, allowedIPs, "", "", "", "", "")
+	return s.GenerateCredentialWithOpts(userID, workspaceID, name, allowedIPs, "", "", "", "", "", nil)
 }
 
 // GenerateCredentialWithOpts creates a credential with an optional custom
 // username, an optional per-credential domain scope, an optional connection
-// type ("" → internal) and an optional display-hostname override ("" → the
-// server-derived host for the connection type). An empty username falls back
-// to the generated "smtp_<16 hex>" path; a custom one is normalized,
-// validated and pre-checked for uniqueness (the uniqueIndex on the column
-// stays the last line of defense, mapped to ErrUsernameTaken). A non-empty
-// hostname is normalized (trim + lowercase) and shape-validated; the
-// normalized value is what gets stored.
-func (s *CredentialService) GenerateCredentialWithOpts(userID, workspaceID uint, name string, allowedIPs []string, username, domainScope, domain, connectionType, hostname string) (string, string, *models.SMTPCredential, error) {
-	scope, scopedDomain, err := normalizeDomainScope(domainScope, domain)
+// type ("" → internal), an optional display-hostname override ("" → the
+// server-derived host for the connection type) and an optional limited-scope
+// allowlist. An empty username falls back to the generated "smtp_<16 hex>"
+// path; a custom one is normalized, validated and pre-checked for uniqueness
+// (the uniqueIndex on the column stays the last line of defense, mapped to
+// ErrUsernameTaken). A non-empty hostname is normalized (trim + lowercase)
+// and shape-validated; the normalized value is what gets stored. The
+// allowlist is consulted only for the limited scope (each entry normalized,
+// validated and deduplicated, ≥1 required); every other scope stores an
+// empty list.
+func (s *CredentialService) GenerateCredentialWithOpts(userID, workspaceID uint, name string, allowedIPs []string, username, domainScope, domain, connectionType, hostname string, allowedDomains []string) (string, string, *models.SMTPCredential, error) {
+	scope, scopedDomain, domains, err := normalizeDomainScope(domainScope, domain, allowedDomains)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -238,6 +291,7 @@ func (s *CredentialService) GenerateCredentialWithOpts(userID, workspaceID uint,
 		AllowedIPs:     allowedIPs,
 		DomainScope:    scope,
 		Domain:         scopedDomain,
+		AllowedDomains: pq.StringArray(domains),
 		ConnectionType: connType,
 		Hostname:       hostname,
 	}

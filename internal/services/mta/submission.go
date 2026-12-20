@@ -433,27 +433,46 @@ func (s *submissionSession) Mail(from string, opts *gosmtp.MailOptions) error {
 		s.requireTLS = true
 	}
 
-	// Sender domain must be tenant-verified (fail closed).
+	// Sender domain gate (RF-F033), scoped by the credential's domain scope:
+	//
+	//   - limited: the credential may send ONLY from its explicitly
+	//     allowlisted domains (AllowedDomains), on both listeners, fail-closed
+	//     on an empty list. The tenant-verification gate is deliberately
+	//     bypassed — the creator allowlisted the domains, so a dedicated
+	//     sending domain that is not verified in the workspace still works
+	//     through the credential (an explicit operator decision for the
+	//     public SMTP offering). A non-allowlisted domain is refused
+	//     regardless of its verification status.
+	//   - everything else (multiple / legacy single): the sender domain must
+	//     be tenant-verified (fail closed), and a legacy "single"-scoped
+	//     credential may only send from its scoped domain — fail closed: a
+	//     single-scope credential with an empty scoped domain refuses
+	//     everything.
 	domain := senderDomainOf(addr.Address)
 	s.senderDomain = domain
 	workspaceID := s.credential.WorkspaceID
-	if !s.backend.domains.VerifiedSenderDomain(s.credential.UserID, &workspaceID, domain) {
-		return &gosmtp.SMTPError{
-			Code: 550, EnhancedCode: gosmtp.EnhancedCode{5, 7, 1},
-			Message: "sender domain not verified for this tenant",
-		}
-	}
-
-	// Per-credential domain scope (RF-F033): a "single"-scoped credential may
-	// only send from its scoped domain — enforced on both listeners (here on
-	// the MSA and on the relay listener). Fail closed: a single-scope
-	// credential with an empty scoped domain refuses everything.
-	if s.credential.DomainScope == smtprelay.DomainScopeSingle {
-		allowed := strings.ToLower(strings.TrimSpace(s.credential.Domain))
-		if allowed == "" || domain != allowed {
+	switch s.credential.DomainScope {
+	case smtprelay.DomainScopeLimited:
+		if !s.credential.AllowsDomain(domain) {
 			return &gosmtp.SMTPError{
 				Code: 550, EnhancedCode: gosmtp.EnhancedCode{5, 7, 1},
 				Message: "sender domain not allowed for this credential",
+			}
+		}
+	default:
+		if !s.backend.domains.VerifiedSenderDomain(s.credential.UserID, &workspaceID, domain) {
+			return &gosmtp.SMTPError{
+				Code: 550, EnhancedCode: gosmtp.EnhancedCode{5, 7, 1},
+				Message: "sender domain not verified for this tenant",
+			}
+		}
+		if s.credential.DomainScope == smtprelay.DomainScopeSingle {
+			allowed := strings.ToLower(strings.TrimSpace(s.credential.Domain))
+			if allowed == "" || domain != allowed {
+				return &gosmtp.SMTPError{
+					Code: 550, EnhancedCode: gosmtp.EnhancedCode{5, 7, 1},
+					Message: "sender domain not allowed for this credential",
+				}
 			}
 		}
 	}

@@ -13,12 +13,6 @@ const smtpRelayApi = vi.hoisted(() => ({
 
 vi.mock('../../api/smtpRelay', () => ({ smtpRelayApi }))
 
-const domainsApi = vi.hoisted(() => ({
-  list: vi.fn(),
-}))
-
-vi.mock('../../api/domains', () => ({ domainsApi }))
-
 const notify = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
 vi.mock('../../stores/notification', () => ({ useNotificationStore: () => notify }))
 
@@ -82,25 +76,6 @@ const createdResponse = {
   message: 'Save this password securely. It will not be shown again.',
 }
 
-const verifiedDomain = {
-  id: 5,
-  user_id: 1,
-  domain: 'example.dev',
-  ownership_verified: true,
-  spf_verified: true,
-  dkim_verified: false,
-  dmarc_verified: true,
-  verification_token: 'tok',
-  created_at: '2026-01-01T00:00:00Z',
-}
-
-const unverifiedDomain = {
-  ...verifiedDomain,
-  id: 6,
-  domain: 'pending.dev',
-  ownership_verified: false,
-}
-
 function paginated(data: unknown[]) {
   return {
     data: {
@@ -130,13 +105,20 @@ function createButton(wrapper: ReturnType<typeof mount>) {
   return wrapper.findAll('button').find(b => b.text() === 'Create')!
 }
 
+// The create modal has two textareas once Limited is picked (allowed IPs plus
+// the domain allowlist); the allowlist one is identified by its placeholder.
+function allowedDomainsTextarea(wrapper: ReturnType<typeof mount>) {
+  return wrapper
+    .findAll('textarea')
+    .find(t => (t.element as HTMLTextAreaElement).placeholder.startsWith('e.g. mail.customer.com'))
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   wsState.canEdit = true
   smtpRelayApi.list.mockResolvedValue(paginated([credRow, revokedRow]))
   smtpRelayApi.create.mockResolvedValue({ data: { success: true, data: createdResponse } })
   smtpRelayApi.update.mockResolvedValue({ data: { success: true, data: credRow } })
-  domainsApi.list.mockResolvedValue(paginated([verifiedDomain, unverifiedDomain]))
   // Default info payload: the features object exists but carries no public-relay
   // flag, so the Public connection card renders disabled (undefined branch).
   infoGet.mockResolvedValue({
@@ -154,16 +136,17 @@ describe('SMTP credential create wizard', () => {
   it('opens with the domain-scope question and both radio options', async () => {
     const wrapper = await mountAndOpenCreate()
 
-    expect(domainsApi.list).toHaveBeenCalledWith(0, 100)
     const text = wrapper.text()
     expect(text).toContain('How many domains do you need email users for?')
-    expect(text).toContain('Multiple domains — send as any verified domain of this workspace')
-    expect(text).toContain('Single domain — lock this credential to one domain')
-    // Multiple is the default: the select only appears once Single is picked.
+    expect(text).toContain('Multiple — send as any verified domain of this workspace')
+    expect(text).toContain('Limited — allow only specific domains')
+    // Multiple is the default: the limited free-text textarea appears only
+    // once Limited is picked, and the verified-domain select is gone entirely.
     expect(wrapper.find('select').exists()).toBe(false)
+    expect(allowedDomainsTextarea(wrapper)).toBeUndefined()
   })
 
-  it('reveals a domain select with only verified domains when Single is chosen', async () => {
+  it('reveals a free-text allowed-domains textarea when Limited is chosen, with no domain select anywhere', async () => {
     const wrapper = await mountAndOpenCreate()
 
     // Two scope radios (the two connection-type radios sit above them).
@@ -172,35 +155,58 @@ describe('SMTP credential create wizard', () => {
     await radios[1]!.setValue(true)
     await flushPromises()
 
-    const select = wrapper.find('select')
-    expect(select.exists()).toBe(true)
-    const options = select.findAll('option').map(o => o.text())
-    expect(options).toContain('Select domain')
-    expect(options).toContain('example.dev')
-    expect(options).not.toContain('pending.dev')
+    const textarea = allowedDomainsTextarea(wrapper)!
+    expect(textarea).toBeDefined()
+    expect((textarea.element as HTMLTextAreaElement).placeholder).toContain('mail.customer.com')
+    expect(wrapper.text()).toContain('These do not need to be verified in the workspace')
+    // The round-1 verified-domain picker is gone entirely.
+    expect(wrapper.find('select').exists()).toBe(false)
   })
 
-  it('keeps Create disabled until a domain is picked, then submits the single-scope payload', async () => {
+  it('keeps Create disabled while the limited allowlist is empty, then submits the normalized limited payload', async () => {
     const wrapper = await mountAndOpenCreate()
 
-    await wrapper.find('input[type="radio"][value="single"]').setValue(true)
+    await wrapper.find('input[type="radio"][value="limited"]').setValue(true)
     await wrapper.find('input[placeholder="e.g. Legacy App, Staging"]').setValue('Locked Sender')
     expect(createButton(wrapper).attributes('disabled')).toBeDefined()
 
-    await wrapper.find('select').setValue('example.dev')
+    await allowedDomainsTextarea(wrapper)!.setValue('Mail.Customer.com, team-uplink.test\nextra.one.test,,')
     expect(createButton(wrapper).attributes('disabled')).toBeUndefined()
 
     await createButton(wrapper).trigger('click')
     await flushPromises()
 
     expect(smtpRelayApi.create).toHaveBeenCalledTimes(1)
-    expect(smtpRelayApi.create).toHaveBeenCalledWith({ name: 'Locked Sender', domain_scope: 'single', connection_type: 'internal', domain: 'example.dev' })
+    expect(smtpRelayApi.create).toHaveBeenCalledWith({
+      name: 'Locked Sender',
+      domain_scope: 'limited',
+      connection_type: 'internal',
+      allowed_domains: ['mail.customer.com', 'team-uplink.test', 'extra.one.test'],
+    })
     // Two-phase flow: the create modal closes and the one-time credential modal opens.
     expect(wrapper.text()).toContain('SMTP Credential Created')
     expect(notify.success).toHaveBeenCalledWith('SMTP credential created')
   })
 
-  it('submits the default Multiple scope without a domain', async () => {
+  it('rejects an invalid allowed-domain entry inline without calling the API', async () => {
+    const wrapper = await mountAndOpenCreate()
+
+    await wrapper.find('input[type="radio"][value="limited"]').setValue(true)
+    await wrapper.find('input[placeholder="e.g. Legacy App, Staging"]').setValue('Locked Sender')
+    for (const bad of ['-leading-dash', 'a b', 'trailing-dash-']) {
+      await allowedDomainsTextarea(wrapper)!.setValue(bad)
+      const errors = wrapper.findAll('.form-error')
+      expect(errors.length).toBeGreaterThan(0)
+      expect(errors.map(e => e.text()).join('\n')).toContain('Invalid domain')
+      expect(createButton(wrapper).attributes('disabled')).toBeDefined()
+    }
+    await createButton(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(smtpRelayApi.create).not.toHaveBeenCalled()
+  })
+
+  it('submits the default Multiple scope without an allowed_domains key', async () => {
     const wrapper = await mountAndOpenCreate()
 
     await wrapper.find('input[placeholder="e.g. Legacy App, Staging"]').setValue('Broad Send')
@@ -208,6 +214,8 @@ describe('SMTP credential create wizard', () => {
     await flushPromises()
 
     expect(smtpRelayApi.create).toHaveBeenCalledWith({ name: 'Broad Send', domain_scope: 'multiple', connection_type: 'internal' })
+    // The allowlist key is never sent for Multiple scope.
+    expect(smtpRelayApi.create.mock.calls[0]![0]).not.toHaveProperty('allowed_domains')
   })
 
   it('rejects an invalid custom username inline without calling the API', async () => {
@@ -220,33 +228,6 @@ describe('SMTP credential create wizard', () => {
 
     expect(wrapper.find('.form-error').exists()).toBe(true)
     expect(wrapper.find('.form-error').text()).toContain('must start with a letter or digit')
-    expect(smtpRelayApi.create).not.toHaveBeenCalled()
-  })
-
-  it('warns and keeps Create disabled when no verified domain exists for Single scope', async () => {
-    domainsApi.list.mockResolvedValue(paginated([unverifiedDomain]))
-    const wrapper = await mountAndOpenCreate()
-
-    await wrapper.find('input[type="radio"][value="single"]').setValue(true)
-    await wrapper.find('input[placeholder="e.g. Legacy App, Staging"]').setValue('Locked Sender')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('No verified domains — add and verify a domain first')
-    expect(createButton(wrapper).attributes('disabled')).toBeDefined()
-    expect(smtpRelayApi.create).not.toHaveBeenCalled()
-  })
-
-  it('toasts the failure and keeps Create disabled when the domains list fails to load', async () => {
-    domainsApi.list.mockRejectedValue(new Error('network down'))
-    const wrapper = await mountAndOpenCreate()
-
-    expect(notify.error).toHaveBeenCalledWith('Failed to load domains')
-    await wrapper.find('input[type="radio"][value="single"]').setValue(true)
-    await wrapper.find('input[placeholder="e.g. Legacy App, Staging"]').setValue('Locked Sender')
-    await flushPromises()
-
-    expect(wrapper.find('select').findAll('option').length).toBe(1)
-    expect(createButton(wrapper).attributes('disabled')).toBeDefined()
     expect(smtpRelayApi.create).not.toHaveBeenCalled()
   })
 })
@@ -323,6 +304,26 @@ describe('SMTP credential connection type', () => {
 
     expect(wrapper.text()).toContain('Internal')
     expect(wrapper.text()).not.toContain('Public')
+  })
+})
+
+describe('SMTP credential list rows', () => {
+  it('renders the limited allowlist under the username, showing at most two entries plus an overflow count', async () => {
+    smtpRelayApi.list.mockResolvedValue(paginated([
+      { ...credRow, id: 11, domain_scope: 'limited', allowed_domains: ['a.test', 'b.test', 'c.test'] },
+    ]))
+    const wrapper = await mountPage()
+
+    expect(wrapper.text()).toContain('domains: a.test, b.test +1 more')
+    expect(wrapper.text()).not.toContain('c.test')
+  })
+
+  it('still renders the legacy single-scope domain line for old rows', async () => {
+    smtpRelayApi.list.mockResolvedValue(paginated([{ ...credRow, domain_scope: 'single', domain: 'legacy.test' }]))
+    const wrapper = await mountPage()
+
+    expect(wrapper.text()).toContain('domain: legacy.test')
+    expect(wrapper.text()).not.toContain('domains: legacy.test')
   })
 })
 

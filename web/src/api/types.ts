@@ -304,8 +304,15 @@ export interface SMTPCredential {
   username: string
   revoked: boolean
   allowed_ips: string[] | null
-  domain_scope: 'single' | 'multiple'
+  /**
+   * 'multiple' = send as any verified domain of this workspace; 'limited' =
+   * send only as the domains listed in allowed_domains (free-text, not
+   * workspace-verified); 'single' is the legacy one-domain scope.
+   */
+  domain_scope: 'single' | 'multiple' | 'limited'
   domain: string | null
+  /** Free-text sender-domain allowlist; populated only for 'limited' rows. */
+  allowed_domains: string[] | null
   /** Fixed at creation: internal hostname vs public FQDN relay entry point. */
   connection_type: 'internal' | 'public'
   /** Display-hostname override; empty = server-derived per connection type. */
@@ -318,8 +325,16 @@ export interface SMTPCredentialCreateInput {
   name: string
   username?: string
   allowed_ips?: string[]
-  domain_scope?: 'single' | 'multiple'
+  /**
+   * 'multiple' = any verified workspace domain; 'limited' = only the entries
+   * in allowed_domains; legacy 'single' with `domain` is still API-accepted
+   * but never sent by the UI.
+   */
+  domain_scope?: 'single' | 'multiple' | 'limited'
+  /** Legacy single-scope target domain; ignored by the current UI. */
   domain?: string
+  /** Required and non-empty when domain_scope is 'limited'; ignored otherwise. */
+  allowed_domains?: string[]
   /** Default 'internal'; the server refuses 'public' with 400 when no public endpoint is configured. */
   connection_type?: 'internal' | 'public'
   /** Optional display-hostname override; empty/omitted = server-derived per connection type. */

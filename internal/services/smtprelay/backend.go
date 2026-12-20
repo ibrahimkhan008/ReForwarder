@@ -181,14 +181,30 @@ func (s *session) Mail(from string, _ *smtp.MailOptions) error {
 			s.from = from
 		}
 	}
-	// Per-credential domain scope (RF-F033): a "single"-scoped credential may
-	// only send from its scoped domain — enforced on both listeners (here on
-	// the relay and on the MSA). Fail closed: a single-scope credential with
-	// an empty scoped domain refuses everything, as does any unparseable or
-	// domain-less sender (senderDomainOf answers "").
-	if s.credential.DomainScope == DomainScopeSingle {
+	// Per-credential domain scope (RF-F033), enforced on both listeners (here
+	// on the relay and on the MSA):
+	//   - limited: only the explicitly allowlisted domains send (the tenant
+	//     gate lives on the MSA; the relay-side listener has none, so the
+	//     allowlist IS the gate here) — fail closed: an empty list refuses
+	//     everything, as does any unparseable or domain-less sender
+	//     (senderDomainOf answers "").
+	//   - single (legacy): only the scoped domain sends — fail closed: an
+	//     empty scoped domain refuses everything.
+	//   - multiple: no per-credential gate (tenant-level verification applies
+	//     downstream in the send pipeline).
+	senderDomain := senderDomainOf(s.from)
+	switch s.credential.DomainScope {
+	case DomainScopeLimited:
+		if !s.credential.AllowsDomain(senderDomain) {
+			return &smtp.SMTPError{
+				Code:         550,
+				EnhancedCode: smtp.EnhancedCode{5, 7, 1},
+				Message:      "sender domain not allowed for this credential",
+			}
+		}
+	case DomainScopeSingle:
 		allowed := strings.ToLower(strings.TrimSpace(s.credential.Domain))
-		if allowed == "" || senderDomainOf(s.from) != allowed {
+		if allowed == "" || senderDomain != allowed {
 			return &smtp.SMTPError{
 				Code:         550,
 				EnhancedCode: smtp.EnhancedCode{5, 7, 1},

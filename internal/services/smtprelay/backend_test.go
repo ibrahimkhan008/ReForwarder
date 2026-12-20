@@ -26,6 +26,7 @@ import (
 
 	"github.com/emersion/go-smtp"
 	"github.com/goposta/posta/internal/models"
+	"github.com/lib/pq"
 )
 
 func TestMapSendError(t *testing.T) {
@@ -211,5 +212,79 @@ func TestRelaySessionMultipleScopeUnchanged(t *testing.T) {
 		if err := s.Mail(from, nil); err != nil {
 			t.Fatalf("multiple-scope MAIL FROM %q: %v", from, err)
 		}
+	}
+}
+
+// ---------- RF-F033 round 4: the limited allowlist scope on the relay listener ----------
+
+// newLimitedScopeRelaySession is the newRelaySession fixture pinned to a
+// limited allowlist scope.
+func newLimitedScopeRelaySession(domains ...string) *session {
+	s := newRelaySession()
+	s.credential.DomainScope = DomainScopeLimited
+	s.credential.AllowedDomains = pq.StringArray(domains)
+	return s
+}
+
+// A limited-scope credential accepts MAIL FROM from an allowlisted domain —
+// bare address and display-name form alike.
+func TestRelaySessionLimitedScopeAcceptsAllowlistedSender(t *testing.T) {
+	s := newLimitedScopeRelaySession("allowed.example", "second.example")
+	if err := s.Mail("hello@allowed.example", nil); err != nil {
+		t.Fatalf("MAIL FROM within the allowlist: %v", err)
+	}
+	if s.from != "hello@allowed.example" {
+		t.Fatalf("s.from = %q, want the envelope sender", s.from)
+	}
+	if err := s.Mail("Sender <hello@second.example>", nil); err != nil {
+		t.Fatalf("MAIL FROM with display name: %v", err)
+	}
+	if s.from != "hello@second.example" {
+		t.Fatalf("s.from = %q, want the parsed address", s.from)
+	}
+}
+
+// A limited-scope credential refuses a sender domain outside its allowlist —
+// verified or not (the relay listener has no tenant gate, so the allowlist IS
+// the gate) — with 550 5.7.1, as does any sender without a parseable domain.
+func TestRelaySessionLimitedScopeRefusesNonAllowlistedSender(t *testing.T) {
+	s := newLimitedScopeRelaySession("allowed.example")
+
+	err := s.Mail("hello@verified.example", nil)
+	smtpErr, ok := err.(*smtp.SMTPError)
+	if !ok || smtpErr.Code != 550 || smtpErr.EnhancedCode != (smtp.EnhancedCode{5, 7, 1}) {
+		t.Fatalf("non-allowlisted sender error = %v, want 550 {5,7,1}", err)
+	}
+	if smtpErr.Message != "sender domain not allowed for this credential" {
+		t.Fatalf("message = %q, want the per-credential refusal", smtpErr.Message)
+	}
+
+	// An unparseable sender carries no domain → refused.
+	err = s.Mail("not-an-address", nil)
+	smtpErr, ok = err.(*smtp.SMTPError)
+	if !ok || smtpErr.Code != 550 {
+		t.Fatalf("domain-less sender error = %v, want 550", err)
+	}
+}
+
+// Fail closed: a limited-scope credential with an empty allowlist refuses
+// every sender, including well-formed ones.
+func TestRelaySessionLimitedScopeFailsClosedOnEmptyList(t *testing.T) {
+	s := newLimitedScopeRelaySession()
+	err := s.Mail("hello@allowed.example", nil)
+	smtpErr, ok := err.(*smtp.SMTPError)
+	if !ok || smtpErr.Code != 550 {
+		t.Fatalf("empty allowlist error = %v, want 550", err)
+	}
+}
+
+// The multiple scope ignores any stored allowlist: no per-credential gate at
+// Mail time.
+func TestRelaySessionMultipleScopeIgnoresAllowlist(t *testing.T) {
+	s := newRelaySession()
+	s.credential.DomainScope = DomainScopeMultiple
+	s.credential.AllowedDomains = pq.StringArray{"locked.example"}
+	if err := s.Mail("hello@anywhere.example", nil); err != nil {
+		t.Fatalf("multiple-scope MAIL FROM: %v", err)
 	}
 }

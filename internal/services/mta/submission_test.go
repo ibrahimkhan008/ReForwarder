@@ -36,6 +36,7 @@ import (
 	"github.com/goposta/posta/internal/models"
 	"github.com/goposta/posta/internal/services/email"
 	"github.com/goposta/posta/internal/services/smtprelay"
+	"github.com/lib/pq"
 )
 
 // ---------- fakes for the submission backend collaborators ----------
@@ -115,10 +116,13 @@ func (f *fakeSink) last() recordedSubmit {
 // its address plus the shared collaborators. smtp_alice carries the
 // unrestricted (multiple) scope; smtp_locked is single-scoped to
 // verified.example; smtp_unscoped is single-scoped with an EMPTY domain (the
-// fail-closed posture). Both verified.example and other-verified.example are
-// tenant-verified, so the per-credential scope gate is distinguishable from
-// the tenant-verification gate.
-func newSubmissionFixture(t *testing.T) (string, *fakeSink) {
+// fail-closed posture); smtp_limited is limited to allowed.example — which is
+// deliberately NOT in the fake verified map, so an accepted MAIL FROM on it
+// proves the allowlist bypasses the tenant gate — and smtp_limited_empty is
+// limited with an EMPTY allowlist (fail-closed). Both verified.example and
+// other-verified.example are tenant-verified, so the per-credential scope
+// gates are distinguishable from the tenant-verification gate.
+func newSubmissionFixture(t *testing.T) (string, *fakeVerifier, *fakeDomains, *fakeSink) {
 	t.Helper()
 	verifier := &fakeVerifier{creds: map[string]fakeCred{
 		"smtp_alice": {
@@ -136,6 +140,20 @@ func newSubmissionFixture(t *testing.T) (string, *fakeSink) {
 			password: "unscoped-horse",
 			cred: &models.SMTPCredential{ID: 3, UserID: 7, WorkspaceID: 3, Username: "smtp_unscoped",
 				DomainScope: smtprelay.DomainScopeSingle, Domain: ""},
+			ownerEmail: "alice@example.org",
+		},
+		"smtp_limited": {
+			password: "limited-horse",
+			cred: &models.SMTPCredential{ID: 4, UserID: 7, WorkspaceID: 3, Username: "smtp_limited",
+				DomainScope:    smtprelay.DomainScopeLimited,
+				AllowedDomains: pq.StringArray{"allowed.example"}},
+			ownerEmail: "alice@example.org",
+		},
+		"smtp_limited_empty": {
+			password: "empty-horse",
+			cred: &models.SMTPCredential{ID: 5, UserID: 7, WorkspaceID: 3, Username: "smtp_limited_empty",
+				DomainScope:    smtprelay.DomainScopeLimited,
+				AllowedDomains: nil},
 			ownerEmail: "alice@example.org",
 		},
 	}}
@@ -673,5 +691,74 @@ func TestSubmissionMultipleScopeUnaffected(t *testing.T) {
 
 	if sink.count() != 2 {
 		t.Fatalf("sink submissions = %d, want 2 (both verified domains accepted)", sink.count())
+	}
+}
+
+// ---------- RF-F033 round 4: the limited allowlist scope on the MSA ----------
+
+// A limited-scope credential sends from its explicitly allowlisted domains
+// WITHOUT tenant verification: "allowed.example" is deliberately absent from
+// the fake verified map, and the message is still accepted end to end — the
+// allowlist replaces the tenant gate (a dedicated sending domain that is not
+// verified in the workspace must still work through the credential).
+func TestSubmissionLimitedScopeAcceptsAllowlistedUnverifiedDomain(t *testing.T) {
+	addr, _, _, sink := newSubmissionFixture(t)
+	cl := submissionClientAs(t, addr, "smtp_limited", "limited-horse")
+
+	if err := cl.Mail("hello@allowed.example", nil); err != nil {
+		t.Fatalf("MAIL FROM on the allowlisted (unverified) domain: %v", err)
+	}
+	if err := cl.Rcpt("dest@example.net", nil); err != nil {
+		t.Fatalf("RCPT TO: %v", err)
+	}
+	w, err := cl.Data()
+	if err != nil {
+		t.Fatalf("DATA: %v", err)
+	}
+	if _, err := io.WriteString(w, "Subject: limited\r\n\r\nbody\r\n"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("end of DATA: %v", err)
+	}
+	_ = cl.Quit()
+
+	if sink.count() != 1 {
+		t.Fatalf("sink submissions = %d, want 1 (the unverified allowlisted domain was accepted)", sink.count())
+	}
+}
+
+// A limited-scope credential refuses a sender domain that IS tenant-verified
+// but NOT allowlisted with 550 5.7.1 — allowlist membership, not verification
+// status, decides.
+func TestSubmissionLimitedScopeRefusesVerifiedButNotAllowlisted(t *testing.T) {
+	addr, _, _, sink := newSubmissionFixture(t)
+	cl := submissionClientAs(t, addr, "smtp_limited", "limited-horse")
+
+	err := cl.Mail("hello@verified.example", nil)
+	if code := smtpCode(t, err); code != 550 {
+		t.Fatalf("verified-but-not-allowlisted sender code = %d (%v), want 550", code, err)
+	}
+	var se *gosmtp.SMTPError
+	if !errors.As(err, &se) || se.Message != "sender domain not allowed for this credential" {
+		t.Fatalf("error message = %v, want the per-credential refusal (not the tenant-verification one)", err)
+	}
+	if sink.count() != 0 {
+		t.Fatalf("sink submissions = %d, want 0", sink.count())
+	}
+}
+
+// Fail closed: a limited-scope credential with an empty allowlist refuses
+// every sender domain, verified or not.
+func TestSubmissionLimitedScopeFailsClosedOnEmptyList(t *testing.T) {
+	addr, _, _, sink := newSubmissionFixture(t)
+	cl := submissionClientAs(t, addr, "smtp_limited_empty", "empty-horse")
+
+	err := cl.Mail("hello@verified.example", nil)
+	if code := smtpCode(t, err); code != 550 {
+		t.Fatalf("empty-allowlist sender code = %d (%v), want 550", code, err)
+	}
+	if sink.count() != 0 {
+		t.Fatalf("sink submissions = %d, want 0", sink.count())
 	}
 }

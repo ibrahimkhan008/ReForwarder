@@ -65,6 +65,10 @@ var registry = []Step{
 		ID:    "2026-11-07-mailstore-fts",
 		Apply: applyMailstoreSearchIndex,
 	},
+	{
+		ID:    "2026-12-01-smtp-credential-limited-domains",
+		Apply: applySMTPCredentialLimitedDomains,
+	},
 }
 
 func Registry() []Step {

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { smtpRelayApi } from '../../api/smtpRelay'
-import type { SMTPCredential, SMTPCredentialCreateInput, SMTPCredentialCreateResponse, Domain } from '../../api/types'
+import type { SMTPCredential, SMTPCredentialCreateInput, SMTPCredentialCreateResponse } from '../../api/types'
 import { infoApi, type AppInfo } from '../../api/info'
-import { domainsApi } from '../../api/domains'
 import { useNotificationStore } from '../../stores/notification'
 import { useConfirm } from '../../composables/useConfirm'
 import { useModalSafeClose } from '../../composables/useModalSafeClose'
@@ -25,6 +24,10 @@ const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,63}$/
 // is tolerated on input (the server lowercases); single labels are valid.
 const HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9._-]{0,251}[a-z0-9])?$/i
 
+// Limited-scope allowlist entries use the same backend-shaped hostname rule.
+// Free text — entries are NOT checked against the workspace's verified domains.
+const ALLOWED_DOMAIN_RE = /^[a-z0-9](?:[a-z0-9._-]{0,251}[a-z0-9])?$/i
+
 const credentials = ref<SMTPCredential[]>([])
 const loading = ref(true)
 const featureDisabled = ref(false)
@@ -35,12 +38,10 @@ const newCredentialName = ref('')
 const newCredentialIPs = ref('')
 const creating = ref(false)
 const newConnectionType = ref<'internal' | 'public'>('internal')
-const newDomainScope = ref<'single' | 'multiple'>('multiple')
-const newDomainId = ref<string | null>(null)
+const newDomainScope = ref<'multiple' | 'limited'>('multiple')
+const newAllowedDomainsText = ref('')
 const newUsername = ref('')
 const newHostname = ref('')
-const domains = ref<Domain[]>([])
-const domainsLoading = ref(false)
 
 const createdCredential = ref<SMTPCredentialCreateResponse | null>(null)
 const showCredentialModal = ref(false)
@@ -52,7 +53,23 @@ const editForm = ref({ name: '', username: '' })
 const editHostname = ref('')
 const saving = ref(false)
 
-const verifiedDomains = computed(() => domains.value.filter(d => d.ownership_verified))
+// Limited-scope allowlist: free text split on commas and newlines, trimmed,
+// lowercased, empties dropped. Entries are sent as typed (the server
+// re-normalizes and dedupes); they never need to be workspace-verified.
+const newAllowedDomainsList = computed(() =>
+  newAllowedDomainsText.value
+    .split(/[,\n]/)
+    .map(d => d.trim().toLowerCase())
+    .filter(d => d.length > 0)
+)
+// Inline error mirrors the username/hostname idiom: it appears when the user
+// typed something that fails validation, not while the field is pristine.
+const newAllowedDomainsInvalid = computed(
+  () =>
+    newDomainScope.value === 'limited' &&
+    (newAllowedDomainsList.value.some(d => !ALLOWED_DOMAIN_RE.test(d)) ||
+      (newAllowedDomainsText.value.trim() !== '' && newAllowedDomainsList.value.length === 0))
+)
 // The Public entry point only exists when the operator configured a public SMTP
 // hostname; the server would refuse it with 400 otherwise.
 const publicRelayAvailable = computed(() => !!appInfo.value?.features?.relay_public_available)
@@ -81,30 +98,20 @@ const { pageable, goToPage } = usePagination(async (page) => {
   }
 })
 
-// The domain scope and connection type only matter at create time, so the
-// verified domains are fetched once per open of the create modal and cached
-// until the next open.
-async function openCreateModal() {
+// The domain scope and connection type only matter at create time; the
+// limited-scope allowlist is plain text, so no lookups are needed on open.
+function openCreateModal() {
   showCreateModal.value = true
   newConnectionType.value = 'internal'
   newHostname.value = ''
-  domains.value = []
-  domainsLoading.value = true
-  try {
-    const res = await domainsApi.list(0, 100)
-    domains.value = res.data.data
-  } catch {
-    notify.error('Failed to load domains')
-  } finally {
-    domainsLoading.value = false
-  }
+  newAllowedDomainsText.value = ''
 }
 
 async function createCredential() {
   if (!newCredentialName.value.trim()) return
   if (newUsernameInvalid.value) return
   if (newHostnameInvalid.value) return
-  if (newDomainScope.value === 'single' && !newDomainId.value) return
+  if (newDomainScope.value === 'limited' && (newAllowedDomainsList.value.length === 0 || newAllowedDomainsInvalid.value)) return
   creating.value = true
   try {
     const allowedIPs = newCredentialIPs.value
@@ -116,7 +123,9 @@ async function createCredential() {
     if (allowedIPs.length > 0) payload.allowed_ips = allowedIPs
     payload.domain_scope = newDomainScope.value
     payload.connection_type = newConnectionType.value
-    if (newDomainScope.value === 'single' && newDomainId.value) payload.domain = newDomainId.value
+    // Limited scope carries the free-text allowlist; the server verifies
+    // nothing here — it only normalizes and validates each hostname.
+    if (newDomainScope.value === 'limited') payload.allowed_domains = newAllowedDomainsList.value
     // Send the hostname only when non-empty — empty means auto, and
     // smtpRelay.ts omits the key for empties (presence semantics).
     if (newHostname.value) payload.hostname = newHostname.value
@@ -129,7 +138,7 @@ async function createCredential() {
     newCredentialIPs.value = ''
     newConnectionType.value = 'internal'
     newDomainScope.value = 'multiple'
-    newDomainId.value = null
+    newAllowedDomainsText.value = ''
     showCredentialModal.value = true
     notify.success('SMTP credential created')
     await goToPage(pageable.value.current_page)
@@ -309,6 +318,10 @@ onMounted(() => {
                     v-if="cred.domain_scope === 'single'"
                     style="font-size: 12px; color: var(--text-muted); display: block; margin-top: 2px"
                   >domain: {{ cred.domain }}</small>
+                  <small
+                    v-else-if="cred.domain_scope === 'limited' && cred.allowed_domains && cred.allowed_domains.length > 0"
+                    style="font-size: 12px; color: var(--text-muted); display: block; margin-top: 2px"
+                  >domains: {{ cred.allowed_domains.slice(0, 2).join(', ') }}<span v-if="cred.allowed_domains.length > 2"> +{{ cred.allowed_domains.length - 2 }} more</span></small>
                 </td>
                 <td>{{ formatDate(cred.created_at) }}</td>
                 <td>{{ cred.last_used_at ? formatDate(cred.last_used_at) : 'Never' }}</td>
@@ -407,22 +420,28 @@ onMounted(() => {
             <div class="cred-scope-toggle">
               <label class="cred-scope-option">
                 <input type="radio" value="multiple" v-model="newDomainScope" />
-                <span>Multiple domains — send as any verified domain of this workspace</span>
+                <span>Multiple — send as any verified domain of this workspace</span>
               </label>
               <label class="cred-scope-option">
-                <input type="radio" value="single" v-model="newDomainScope" />
-                <span>Single domain — lock this credential to one domain</span>
+                <input type="radio" value="limited" v-model="newDomainScope" />
+                <span>Limited — allow only specific domains</span>
               </label>
             </div>
           </div>
-          <div v-if="newDomainScope === 'single'" class="form-group">
-            <label class="form-label">Domain *</label>
-            <select v-model="newDomainId" class="form-select">
-              <option :value="null" disabled>Select domain</option>
-              <option v-for="d in verifiedDomains" :key="d.id" :value="d.domain">{{ d.domain }}</option>
-            </select>
-            <p v-if="domainsLoading" class="form-hint">Loading domains…</p>
-            <p v-else-if="verifiedDomains.length === 0" class="form-error">No verified domains — add and verify a domain first</p>
+          <div v-if="newDomainScope === 'limited'" class="form-group">
+            <label class="form-label">Allowed domains *</label>
+            <textarea
+              v-model="newAllowedDomainsText"
+              class="form-input"
+              rows="3"
+              placeholder="e.g. mail.customer.com&#10;team-uplink.test"
+            ></textarea>
+            <p v-if="newAllowedDomainsInvalid" class="form-error">
+              Invalid domain — 1–253 chars: letters, digits, dots, dashes, underscores; must start and end with a letter or digit.
+            </p>
+            <p v-else class="form-hint">
+              One or more sender domains, comma or newline separated. These do not need to be verified in the workspace — the credential will only be able to send as these domains.
+            </p>
           </div>
           <div class="form-group">
             <label class="form-label">Name</label>
@@ -462,7 +481,7 @@ onMounted(() => {
           <button class="btn btn-secondary" @click="showCreateModal = false">Cancel</button>
           <button
             class="btn btn-primary"
-            :disabled="creating || !newCredentialName.trim() || newHostnameInvalid || (newDomainScope === 'single' && !newDomainId)"
+            :disabled="creating || !newCredentialName.trim() || newHostnameInvalid || (newDomainScope === 'limited' && (newAllowedDomainsList.length === 0 || newAllowedDomainsInvalid))"
             @click="createCredential"
           >
             {{ creating ? 'Creating...' : 'Create' }}
@@ -592,7 +611,7 @@ td code {
   border-radius: var(--radius-sm);
   padding: 2px 6px;
 }
-/* Domain-scope radio: any verified domain vs locked to one domain. */
+/* Domain-scope radio: any verified workspace domain vs a free-text allowlist. */
 .cred-scope-toggle {
   display: flex;
   gap: 16px;

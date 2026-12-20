@@ -29,6 +29,7 @@ import (
 	"github.com/goposta/posta/internal/models"
 	"github.com/goposta/posta/internal/storage"
 	"github.com/goposta/posta/internal/storage/repositories"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -154,7 +155,7 @@ func newCredentialService(t *testing.T) *CredentialService {
 // the returned value and on the persisted credential.
 func TestGenerateCredentialCustomUsernameNormalized(t *testing.T) {
 	svc := newCredentialService(t)
-	username, password, cred, err := svc.GenerateCredentialWithOpts(7, 3, "CI", nil, "  MyApp.User  ", "", "", "", "")
+	username, password, cred, err := svc.GenerateCredentialWithOpts(7, 3, "CI", nil, "  MyApp.User  ", "", "", "", "", nil)
 	if err != nil {
 		t.Fatalf("GenerateCredentialWithOpts() error = %v", err)
 	}
@@ -181,7 +182,7 @@ func TestGenerateCredentialCustomUsernameInvalid(t *testing.T) {
 		"ünicode",               // non-ASCII
 		strings.Repeat("a", 65), // too long (65 > 64)
 	} {
-		_, _, _, err := svc.GenerateCredentialWithOpts(7, 3, "n", nil, name, "", "", "", "")
+		_, _, _, err := svc.GenerateCredentialWithOpts(7, 3, "n", nil, name, "", "", "", "", nil)
 		if !errors.Is(err, ErrInvalidUsername) {
 			t.Errorf("GenerateCredentialWithOpts(username=%q) error = %v, want ErrInvalidUsername", name, err)
 		}
@@ -192,10 +193,10 @@ func TestGenerateCredentialCustomUsernameInvalid(t *testing.T) {
 // ErrUsernameTaken, even from a different user.
 func TestGenerateCredentialCustomUsernameTaken(t *testing.T) {
 	svc := newCredentialService(t)
-	if _, _, _, err := svc.GenerateCredentialWithOpts(7, 3, "first", nil, "taken.user", "", "", "", ""); err != nil {
+	if _, _, _, err := svc.GenerateCredentialWithOpts(7, 3, "first", nil, "taken.user", "", "", "", "", nil); err != nil {
 		t.Fatalf("first create: %v", err)
 	}
-	_, _, _, err := svc.GenerateCredentialWithOpts(8, 3, "second", nil, "Taken.User", "", "", "", "")
+	_, _, _, err := svc.GenerateCredentialWithOpts(8, 3, "second", nil, "Taken.User", "", "", "", "", nil)
 	if !errors.Is(err, ErrUsernameTaken) {
 		t.Fatalf("duplicate username error = %v, want ErrUsernameTaken", err)
 	}
@@ -235,14 +236,14 @@ func TestGenerateCredentialAutoUsernameUnchanged(t *testing.T) {
 func TestGenerateCredentialDomainScope(t *testing.T) {
 	svc := newCredentialService(t)
 
-	if _, _, _, err := svc.GenerateCredentialWithOpts(7, 3, "n", nil, "", "both", "", "", ""); !errors.Is(err, ErrInvalidDomainScope) {
+	if _, _, _, err := svc.GenerateCredentialWithOpts(7, 3, "n", nil, "", "both", "", "", "", nil); !errors.Is(err, ErrInvalidDomainScope) {
 		t.Fatalf("bad scope error = %v, want ErrInvalidDomainScope", err)
 	}
-	if _, _, _, err := svc.GenerateCredentialWithOpts(7, 3, "n", nil, "", "single", "   ", "", ""); !errors.Is(err, ErrDomainRequired) {
+	if _, _, _, err := svc.GenerateCredentialWithOpts(7, 3, "n", nil, "", "single", "   ", "", "", nil); !errors.Is(err, ErrDomainRequired) {
 		t.Fatalf("single-without-domain error = %v, want ErrDomainRequired", err)
 	}
 
-	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "multi", nil, "", DomainScopeMultiple, "Example.COM", "", "")
+	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "multi", nil, "", DomainScopeMultiple, "Example.COM", "", "", nil)
 	if err != nil {
 		t.Fatalf("multiple-scope create: %v", err)
 	}
@@ -250,7 +251,7 @@ func TestGenerateCredentialDomainScope(t *testing.T) {
 		t.Errorf("multiple scope = (%q, %q), want (%q, \"\")", cred.DomainScope, cred.Domain, DomainScopeMultiple)
 	}
 
-	_, _, cred, err = svc.GenerateCredentialWithOpts(7, 3, "default", nil, "", "", "", "", "")
+	_, _, cred, err = svc.GenerateCredentialWithOpts(7, 3, "default", nil, "", "", "", "", "", nil)
 	if err != nil {
 		t.Fatalf("empty-scope create: %v", err)
 	}
@@ -258,7 +259,7 @@ func TestGenerateCredentialDomainScope(t *testing.T) {
 		t.Errorf("empty scope = (%q, %q), want (%q, \"\")", cred.DomainScope, cred.Domain, DomainScopeMultiple)
 	}
 
-	_, _, cred, err = svc.GenerateCredentialWithOpts(7, 3, "single", nil, "", DomainScopeSingle, " Example.COM ", "", "")
+	_, _, cred, err = svc.GenerateCredentialWithOpts(7, 3, "single", nil, "", DomainScopeSingle, " Example.COM ", "", "", nil)
 	if err != nil {
 		t.Fatalf("single-scope create: %v", err)
 	}
@@ -272,11 +273,11 @@ func TestGenerateCredentialDomainScope(t *testing.T) {
 // username is allowed; revoked credentials refuse edits.
 func TestUpdateIdentity(t *testing.T) {
 	svc := newCredentialService(t)
-	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "Old Name", nil, "old.user", "", "", "", "")
+	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "Old Name", nil, "old.user", "", "", "", "", nil)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	_, _, other, err := svc.GenerateCredentialWithOpts(7, 3, "Other", nil, "other.user", "", "", "", "")
+	_, _, other, err := svc.GenerateCredentialWithOpts(7, 3, "Other", nil, "other.user", "", "", "", "", nil)
 	if err != nil {
 		t.Fatalf("create other: %v", err)
 	}
@@ -393,7 +394,7 @@ func TestGenerateCredentialConnectionType(t *testing.T) {
 	svc := newCredentialService(t)
 
 	// Empty → internal, both in memory and persisted.
-	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "default", nil, "conn.default", "", "", "", "")
+	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "default", nil, "conn.default", "", "", "", "", nil)
 	if err != nil {
 		t.Fatalf("empty connection_type create: %v", err)
 	}
@@ -415,7 +416,7 @@ func TestGenerateCredentialConnectionType(t *testing.T) {
 		{"internal", ConnectionTypeInternal},
 		{"  PUBLIC  ", ConnectionTypePublic},
 	} {
-		_, _, c, err := svc.GenerateCredentialWithOpts(7, 3, "typed", nil, "conn."+strings.ToLower(tc.want)+"."+strings.ReplaceAll(tc.in, " ", ""), "", "", tc.in, "")
+		_, _, c, err := svc.GenerateCredentialWithOpts(7, 3, "typed", nil, "conn."+strings.ToLower(tc.want)+"."+strings.ReplaceAll(tc.in, " ", ""), "", "", tc.in, "", nil)
 		if err != nil {
 			t.Fatalf("connection_type %q create: %v", tc.in, err)
 		}
@@ -425,7 +426,7 @@ func TestGenerateCredentialConnectionType(t *testing.T) {
 	}
 
 	// An invalid value is refused before anything is created.
-	_, _, _, err = svc.GenerateCredentialWithOpts(7, 3, "bad", nil, "conn.bad", "", "", "both", "")
+	_, _, _, err = svc.GenerateCredentialWithOpts(7, 3, "bad", nil, "conn.bad", "", "", "both", "", nil)
 	if !errors.Is(err, ErrInvalidConnectionType) {
 		t.Fatalf("invalid connection_type error = %v, want ErrInvalidConnectionType", err)
 	}
@@ -499,7 +500,7 @@ func TestGenerateCredentialHostname(t *testing.T) {
 
 	// A custom hostname is trimmed and lowercased before it is stored, both
 	// in memory and persisted.
-	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "override", nil, "host.override", "", "", "", "  SMTP.Example.COM  ")
+	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "override", nil, "host.override", "", "", "", "  SMTP.Example.COM  ", nil)
 	if err != nil {
 		t.Fatalf("hostname create: %v", err)
 	}
@@ -515,7 +516,7 @@ func TestGenerateCredentialHostname(t *testing.T) {
 	}
 
 	// Empty (or whitespace-only) → no override, in memory and persisted.
-	_, _, cred, err = svc.GenerateCredentialWithOpts(7, 3, "auto", nil, "host.auto", "", "", "", "   ")
+	_, _, cred, err = svc.GenerateCredentialWithOpts(7, 3, "auto", nil, "host.auto", "", "", "", "   ", nil)
 	if err != nil {
 		t.Fatalf("empty-hostname create: %v", err)
 	}
@@ -531,7 +532,7 @@ func TestGenerateCredentialHostname(t *testing.T) {
 	}
 
 	// An invalid value is refused before anything is created.
-	_, _, _, err = svc.GenerateCredentialWithOpts(7, 3, "bad", nil, "host.bad", "", "", "", "a..b")
+	_, _, _, err = svc.GenerateCredentialWithOpts(7, 3, "bad", nil, "host.bad", "", "", "", "a..b", nil)
 	if !errors.Is(err, ErrInvalidHostname) {
 		t.Fatalf("invalid hostname error = %v, want ErrInvalidHostname", err)
 	}
@@ -571,7 +572,7 @@ func TestUpdateIdentityHostname(t *testing.T) {
 	svc := newCredentialService(t)
 	strPtr := func(s string) *string { return &s }
 
-	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "Hosted", nil, "hosted.user", "", "", "", "Host.Example")
+	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "Hosted", nil, "hosted.user", "", "", "", "Host.Example", nil)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -649,5 +650,136 @@ func TestUpdateIdentityHostname(t *testing.T) {
 	}
 	if revoked.Hostname == "again.example" {
 		t.Error("revoked credential hostname was modified")
+	}
+}
+
+// ---------- limited allowlist scope (RF-F033 round 4) ----------
+
+// The limited scope stores the normalized allowlist — each entry trim+lowered
+// and deduplicated preserving first-occurrence order — forces the single
+// Domain empty, and persists both. Entries are shape-validated with the same
+// rules as the display-hostname override.
+func TestGenerateCredentialDomainScopeLimited(t *testing.T) {
+	svc := newCredentialService(t)
+
+	_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "limited", nil, "limited.user", DomainScopeLimited, "ignored.example", "", "",
+		[]string{"  B.Example.COM  ", "a.example.com", "b.example.com", "a.example.com"})
+	if err != nil {
+		t.Fatalf("limited-scope create: %v", err)
+	}
+	if cred.DomainScope != DomainScopeLimited {
+		t.Errorf("domain_scope = %q, want %q", cred.DomainScope, DomainScopeLimited)
+	}
+	if cred.Domain != "" {
+		t.Errorf("domain = %q, want the empty value (the single domain carries no meaning for limited)", cred.Domain)
+	}
+	if want := (pq.StringArray{"b.example.com", "a.example.com"}); len(cred.AllowedDomains) != len(want) {
+		t.Fatalf("allowed_domains = %v, want %v (normalized, deduped, order preserved)", cred.AllowedDomains, want)
+	}
+	for i := range want {
+		if cred.AllowedDomains[i] != want[i] {
+			t.Fatalf("allowed_domains = %v, want %v", cred.AllowedDomains, want)
+		}
+	}
+
+	// The normalized allowlist persists.
+	stored, ferr := svc.repo.FindByID(cred.ID)
+	if ferr != nil {
+		t.Fatalf("reload: %v", ferr)
+	}
+	if stored.DomainScope != DomainScopeLimited || stored.Domain != "" {
+		t.Fatalf("persisted = (scope %q, domain %q), want (%q, \"\")", stored.DomainScope, stored.Domain, DomainScopeLimited)
+	}
+	if len(stored.AllowedDomains) != 2 || stored.AllowedDomains[0] != "b.example.com" || stored.AllowedDomains[1] != "a.example.com" {
+		t.Fatalf("persisted allowed_domains = %v, want [b.example.com a.example.com]", stored.AllowedDomains)
+	}
+}
+
+// A limited scope whose allowlist is empty (or only whitespace) is refused
+// with ErrDomainsRequired — a credential allowed nothing would be a dead end,
+// so it fails closed at create time, before any row is written.
+func TestGenerateCredentialLimitedRequiresDomains(t *testing.T) {
+	svc := newCredentialService(t)
+	for _, list := range [][]string{nil, {}, {"   ", ""}} {
+		_, _, _, err := svc.GenerateCredentialWithOpts(7, 3, "n", nil, "limited.empty", DomainScopeLimited, "", "", "", list)
+		if !errors.Is(err, ErrDomainsRequired) {
+			t.Errorf("empty allowlist %v error = %v, want ErrDomainsRequired", list, err)
+		}
+	}
+	if _, ferr := svc.repo.FindByUsername("limited.empty"); !errors.Is(ferr, gorm.ErrRecordNotFound) {
+		t.Errorf("empty allowlist still created a row: %v", ferr)
+	}
+}
+
+// An invalid allowlist entry is refused with ErrInvalidDomains naming the
+// offending value, before any row is created.
+func TestGenerateCredentialLimitedInvalidEntry(t *testing.T) {
+	svc := newCredentialService(t)
+	_, _, _, err := svc.GenerateCredentialWithOpts(7, 3, "n", nil, "limited.bad", DomainScopeLimited, "", "", "",
+		[]string{"ok.example", "a..b"})
+	if !errors.Is(err, ErrInvalidDomains) {
+		t.Fatalf("invalid entry error = %v, want ErrInvalidDomains", err)
+	}
+	if !strings.Contains(err.Error(), `"a..b"`) {
+		t.Errorf("error %v does not name the offending entry", err)
+	}
+	if _, ferr := svc.repo.FindByUsername("limited.bad"); !errors.Is(ferr, gorm.ErrRecordNotFound) {
+		t.Errorf("invalid entry still created a row: %v", ferr)
+	}
+}
+
+// The non-limited scopes force the allowlist empty even when one was sent —
+// the list carries no meaning outside the limited scope.
+func TestGenerateCredentialOtherScopesForceEmptyAllowlist(t *testing.T) {
+	svc := newCredentialService(t)
+	for _, tc := range []struct {
+		name, username, scope, domain string
+	}{
+		{"explicit multiple", "forced.multi", DomainScopeMultiple, ""},
+		{"empty scope (defaults to multiple)", "forced.default", "", ""},
+		{"legacy single", "forced.single", DomainScopeSingle, "single.example"},
+	} {
+		_, _, cred, err := svc.GenerateCredentialWithOpts(7, 3, "forced", nil, tc.username, tc.scope, tc.domain, "", "",
+			[]string{"sent.anyway.example"})
+		if err != nil {
+			t.Fatalf("%s create: %v", tc.name, err)
+		}
+		if len(cred.AllowedDomains) != 0 {
+			t.Errorf("%s: allowed_domains = %v, want empty", tc.name, cred.AllowedDomains)
+		}
+	}
+}
+
+// AllowsDomain: limited scope matches case-insensitively against the
+// allowlist and fails closed on an empty list; legacy single matches its
+// scoped domain exactly (case-insensitively) and fails closed on an empty
+// Domain; empty/unknown sender domains never pass under any scope.
+func TestSMTPCredentialAllowsDomain(t *testing.T) {
+	limited := &models.SMTPCredential{DomainScope: DomainScopeLimited, AllowedDomains: pq.StringArray{"Allowed.Example", "second.example"}}
+	limitedEmpty := &models.SMTPCredential{DomainScope: DomainScopeLimited, AllowedDomains: nil}
+	single := &models.SMTPCredential{DomainScope: DomainScopeSingle, Domain: "Single.Example"}
+
+	for _, tc := range []struct {
+		name   string
+		cred   *models.SMTPCredential
+		domain string
+		want   bool
+	}{
+		{"limited hit", limited, "allowed.example", true},
+		{"limited hit, case-insensitive", limited, "ALLOWED.EXAMPLE", true},
+		{"limited hit, untrimmed sender", limited, "  second.example  ", true},
+		{"limited miss", limited, "other.example", false},
+		{"limited fails closed on a nil list", limitedEmpty, "allowed.example", false},
+		{"legacy single exact match", single, "single.example", true},
+		{"legacy single case-insensitive", single, "SINGLE.EXAMPLE", true},
+		{"legacy single mismatch", single, "other.example", false},
+		{"legacy single fails closed on an empty Domain", &models.SMTPCredential{DomainScope: DomainScopeSingle, Domain: ""}, "any.example", false},
+		{"empty sender domain never passes (limited)", limited, "", false},
+		{"empty sender domain never passes (single)", single, "   ", false},
+		{"zero-value scope with no list", &models.SMTPCredential{}, "any.example", false},
+	} {
+		if got := tc.cred.AllowsDomain(tc.domain); got != tc.want {
+			t.Errorf("%s: AllowsDomain(%q) = %v, want %v", tc.name, tc.domain, got, tc.want)
+		}
 	}
 }

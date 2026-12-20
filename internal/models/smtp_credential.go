@@ -20,6 +20,7 @@
 package models
 
 import (
+	"strings"
 	"time"
 
 	"github.com/lib/pq"
@@ -39,6 +40,14 @@ type SMTPCredential struct {
 	DomainScope string `json:"domain_scope" gorm:"not null;default:multiple"`
 	// Domain is the single allowed sender domain when DomainScope=single;
 	// empty otherwise. Enforced on both listeners (MSA + relay), fail-closed.
+	// AllowedDomains is the explicit sender-domain allowlist when
+	// DomainScope=limited: the credential may send ONLY as these domains, on
+	// both listeners, without any workspace ownership verification (the
+	// creator explicitly allowlisted them — the point is a dedicated sending
+	// domain that is not verified in the workspace still works through the
+	// credential). Empty for the other scopes; an empty list on a limited
+	// credential refuses everything (fail-closed).
+	AllowedDomains pq.StringArray `json:"allowed_domains" gorm:"type:text[];default:'{}'"`
 	// ConnectionType is display metadata for the dashboard: which SMTP
 	// hostname to show the creator ("internal" = the server's internal relay
 	// hostname, "public" = the public endpoint). It is fixed at creation and
@@ -64,4 +73,27 @@ type SMTPCredential struct {
 
 func (k *SMTPCredential) IsValid() bool {
 	return !k.Revoked
+}
+
+// AllowsDomain reports whether the credential may send as the given domain.
+// Limited scope: case-insensitive membership of the allowlist (empty list
+// fails closed). Legacy single scope: exact match against Domain. Empty or
+// unknown sender domains never pass.
+//
+// The "single" literal below is smtprelay.DomainScopeSingle; the models
+// package cannot import smtprelay (smtprelay imports models).
+func (c *SMTPCredential) AllowsDomain(domain string) bool {
+	d := strings.ToLower(strings.TrimSpace(domain))
+	if d == "" {
+		return false
+	}
+	if c.DomainScope == "single" {
+		return d == strings.ToLower(strings.TrimSpace(c.Domain))
+	}
+	for _, allowed := range c.AllowedDomains {
+		if strings.ToLower(strings.TrimSpace(allowed)) == d {
+			return true
+		}
+	}
+	return false
 }
