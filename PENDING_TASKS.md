@@ -14,20 +14,14 @@ committed; the only outstanding work is the two pending tasks below.
   (per-credential limited-domain bindings), preserved from an uncommitted
   working tree. Backend slice mid-flight; gates not run on that state.
 
-## Pending task 1 — confirm CI green after the lint push
+## ~~Pending task 1~~ DONE — CI green after the lint push
 
-The lint push re-runs the `Lint / golangci-lint (push)` workflow that was
-red before (264 cap-truncated findings). Local evidence on the exact pushed
-content (dockerized `golang:1.27` / `golangci/golangci-lint:v2.13.2`):
-
-- uncapped lint (`--max-issues-per-linter 0 --max-same-issues 0`): 0 issues
-- `go vet ./...`: clean
-- `go test ./... -count=1`: ok, 66 packages, 0 FAIL
-
-Remaining: open the GitHub Actions tab after the push and confirm `Lint`,
-`CI/backend`, `CI/frontend`, and `CI/docker` are green on the new main
-commit. If anything is red, triage against the local evidence above — the
-tree was verified at the same content.
+Confirmed after the push, on commit `e7cc92c` (GitHub Actions):
+`Lint` — success, 2m42s (run 50671329843); `CI` — success, 6m24s
+(run 50671329702). The previously red `Lint / golangci-lint (push)` check is
+green. Local evidence on the same content had already shown: uncapped lint
+0 issues, `go vet ./...` clean, `go test ./... -count=1` ok (66 packages,
+0 FAIL).
 
 ## Pending task 2 — finish RF-F033 limited-domain bindings (`smtp-round3-wip`)
 
