@@ -48,15 +48,15 @@ func TestComposeSendStampsProvenanceAndEnqueues(t *testing.T) {
 	svc.SetRecorder(emailhistory.NewRecorder(db))
 
 	resp, err := svc.SendMailCompose(context.Background(), &MailComposeRequest{
-		UUID:        "compose-uuid-1",
-		UserID:      7,
-		From:        "ada@example.test",
-		To:          []string{"bob@external.test", "carol@hidden.test"},
-		Subject:     "Hello from webmail",
-		Text:        "plain body",
-		HTML:        "<p>html body</p>",
-		MessageID:   "compose-uuid-1@example.test",
-		MailboxID:   3,
+		UUID:      "compose-uuid-1",
+		UserID:    7,
+		From:      "ada@example.test",
+		To:        []string{"bob@external.test", "carol@hidden.test"},
+		Subject:   "Hello from webmail",
+		Text:      "plain body",
+		HTML:      "<p>html body</p>",
+		MessageID: "compose-uuid-1@example.test",
+		MailboxID: 3,
 	})
 	if err != nil {
 		t.Fatalf("SendMailCompose: %v", err)

@@ -237,7 +237,7 @@ func (s *Service) RenameFolder(folderID, userID, workspaceID uint, newName strin
 		if err := validateFolderName(newName); err != nil {
 			return err
 		}
-		newPath := f.IMAPPath
+		var newPath string
 		if i := strings.LastIndex(f.IMAPPath, IMAPDelimiter); i >= 0 {
 			newPath = f.IMAPPath[:i+1] + newName
 		} else {

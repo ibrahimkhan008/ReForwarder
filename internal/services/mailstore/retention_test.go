@@ -188,7 +188,7 @@ func TestRetentionCountPurgeOldest(t *testing.T) {
 		simpleRaw("cnt-3", "s@example.test", "ret@example.test", "three"),
 		simpleRaw("cnt-4", "s@example.test", "ret@example.test", "four"),
 	}
-	var ids []uint
+	ids := make([]uint, 0, len(raws))
 	base := time.Now().UTC().Add(-48 * time.Hour)
 	for i, raw := range raws {
 		res, err := svc.Append(context.Background(), retentionUserID, 0, AppendIn{FolderID: inbox.ID, Raw: raw})

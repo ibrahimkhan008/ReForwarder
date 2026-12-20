@@ -107,7 +107,7 @@ func (s *Service) sendPrepared(ctx context.Context, userID, workspaceID uint, in
 	if err := validateComposeSubject(in.Subject); err != nil {
 		return nil, err
 	}
-	mb, err := s.resolveMailbox(ctx, userID, workspaceID, in)
+	mb, err := s.resolveMailbox(userID, workspaceID, in)
 	if err != nil {
 		return nil, err
 	}

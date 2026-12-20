@@ -33,11 +33,11 @@ import (
 // r53Fake is a fake Route53 API (2013-04-01, XML): one hosted zone, its
 // record sets, and a change log capturing every ChangeBatch POST.
 type r53Fake struct {
-	mu        sync.Mutex
-	zoneID    string
-	zone      string
-	sets      []r53RecordSet
-	changes   []string // raw action+name summaries of ChangeBatch POSTs
+	mu         sync.Mutex
+	zoneID     string
+	zone       string
+	sets       []r53RecordSet
+	changes    []string // raw action+name summaries of ChangeBatch POSTs
 	batchCount int
 	failStatus int
 	failBody   string
@@ -96,7 +96,7 @@ func (f *r53Fake) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		fmt.Fprintf(w, `<ListHostedZonesByNameResponse><HostedZones><HostedZone><Id>/hostedzone/%s</Id><Name>%s</Name></HostedZone></HostedZones></ListHostedZonesByNameResponse>`, f.zoneID, f.zone)
+		_, _ = fmt.Fprintf(w, `<ListHostedZonesByNameResponse><HostedZones><HostedZone><Id>/hostedzone/%s</Id><Name>%s</Name></HostedZone></HostedZones></ListHostedZonesByNameResponse>`, f.zoneID, f.zone)
 	case strings.HasPrefix(path, "/2013-04-01/hostedzone/"+f.zoneID+"/rrset") && r.Method == http.MethodGet:
 		var b strings.Builder
 		b.WriteString(`<ListResourceRecordSetsResponse><ResourceRecordSets>`)
@@ -112,10 +112,10 @@ func (f *r53Fake) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(b.String()))
 	case strings.HasPrefix(path, "/2013-04-01/hostedzone/"+f.zoneID+"/rrset") && r.Method == http.MethodPost:
 		var req struct {
-			XMLName    xml.Name `xml:"ChangeResourceRecordSetsRequest"`
+			XMLName     xml.Name `xml:"ChangeResourceRecordSetsRequest"`
 			ChangeBatch struct {
 				Changes []struct {
-					Action          string `xml:"Action"`
+					Action            string `xml:"Action"`
 					ResourceRecordSet struct {
 						Name    string   `xml:"Name"`
 						Type    string   `xml:"Type"`
@@ -206,13 +206,13 @@ func (f *r53Fake) errorBody(code, message string) string {
 		code, message)
 }
 
-func (f *r53Fake) liveValues(t *testing.T, typ, name string) []string {
+func (f *r53Fake) liveValues(t *testing.T, typ string) []string {
 	t.Helper()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []string
 	for _, set := range f.sets {
-		if set.Type == typ && strings.EqualFold(set.Name, name) {
+		if set.Type == typ && strings.EqualFold(set.Name, "example.com.") {
 			out = append(out, set.Values...)
 		}
 	}
@@ -245,17 +245,17 @@ func TestRoute53PublishIsOneAtomicBatch(t *testing.T) {
 
 	// TXT values are stored quoted on Route53.
 	for _, want := range []string{`"posta-verification=tok-123"`, `"v=spf1 include:_spf.posta ~all"`} {
-		if !containsExact(fake.liveValues(t, "TXT", "example.com."), want) {
-			t.Fatalf("TXT value %s missing among %v", want, fake.liveValues(t, "TXT", "example.com."))
+		if !containsExact(fake.liveValues(t, "TXT"), want) {
+			t.Fatalf("TXT value %s missing among %v", want, fake.liveValues(t, "TXT"))
 		}
 	}
 	// MX carries the priority prefix and the trailing dot.
-	mx := fake.liveValues(t, "MX", "example.com.")
+	mx := fake.liveValues(t, "MX")
 	if len(mx) != 1 || mx[0] != "10 mail.example.net." {
 		t.Fatalf("MX set = %v, want [10 mail.example.net.]", mx)
 	}
 	// The unrelated apex TXT record SURVIVED the upsert (merge, not replace).
-	if !containsExact(fake.liveValues(t, "TXT", "example.com."), `"some-unrelated-ownership-token"`) {
+	if !containsExact(fake.liveValues(t, "TXT"), `"some-unrelated-ownership-token"`) {
 		t.Fatal("unrelated apex TXT record lost by the publish")
 	}
 }
@@ -350,7 +350,7 @@ func TestRoute53DeleteRecordPreservesSiblings(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	values := fake.liveValues(t, "TXT", "example.com.")
+	values := fake.liveValues(t, "TXT")
 	if containsExact(values, `"v=spf1 include:_spf.posta ~all"`) {
 		t.Fatalf("deleted value still live: %v", values)
 	}

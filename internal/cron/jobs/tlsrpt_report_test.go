@@ -267,15 +267,15 @@ func TestTLSRPTReportJobSendsToPublishedRuas(t *testing.T) {
 
 	state.seed(t, "emails", []string{"id", "recipients"}, map[string]any{"id": uint(1), "recipients": []string{"user@remote.example"}})
 	state.seed(t, "emails", []string{"id", "recipients"}, map[string]any{"id": uint(2), "recipients": []string{"user@quiet.example"}})
-	at := func(tbl string, emailID uint, mx, outcome string, min int) {
+	at := func(emailID uint, mx, outcome string, min int) {
 		state.seed(t, "mta_delivery_attempts", strings.Split(tlsJobAttempts, ","), map[string]any{
 			"email_id": emailID, "mx_host": mx, "outcome": outcome,
 			"started_at": start.Add(time.Duration(min) * time.Minute), "finished_at": start.Add(time.Duration(min) * time.Minute),
 		})
 	}
-	at("a", 1, "mx1.remote.example", models.MTAAttemptDelivered, 10)
-	at("a", 1, "mx1.remote.example", models.MTAAttemptTransientFailure, 11)
-	at("b", 2, "mx.quiet.example", models.MTAAttemptDelivered, 12)
+	at(1, "mx1.remote.example", models.MTAAttemptDelivered, 10)
+	at(1, "mx1.remote.example", models.MTAAttemptTransientFailure, 11)
+	at(2, "mx.quiet.example", models.MTAAttemptDelivered, 12)
 
 	sender := &recordingSender{}
 	job := NewTLSRPTReportJob(tlsJobGorm(t, state), tlsrpt.NewAggregator(tlsJobGorm(t, state)), sender,

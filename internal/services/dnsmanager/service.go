@@ -283,7 +283,7 @@ func (s *Service) PublishDomainRecords(ctx context.Context, d *models.Domain) (*
 		return nil, ErrMailHostMissing
 	}
 
-	provider, _, err := s.providerFor(credRow)
+	provider, err := s.providerFor(credRow)
 	if err != nil {
 		return nil, err
 	}
@@ -338,16 +338,16 @@ func (s *Service) PublishDomainRecords(ctx context.Context, d *models.Domain) (*
 }
 
 // providerFor decrypts the stored credential and builds the adapter.
-func (s *Service) providerFor(row *models.DNSProviderCredential) (DNSProvider, Credential, error) {
+func (s *Service) providerFor(row *models.DNSProviderCredential) (DNSProvider, error) {
 	cred, err := decryptCredential(row.Credential)
 	if err != nil {
-		return nil, Credential{}, fmt.Errorf("dnsmanager: stored credential unreadable: %w", err)
+		return nil, fmt.Errorf("dnsmanager: stored credential unreadable: %w", err)
 	}
 	provider, err := s.newProvider(row.Provider, cred, s.baseOverrides)
 	if err != nil {
-		return nil, Credential{}, err
+		return nil, err
 	}
-	return provider, cred, nil
+	return provider, nil
 }
 
 // recordPublishFailure persists a failed publish on the state row so the UI
@@ -443,32 +443,32 @@ func MaskCredential(cred Credential) string {
 // StatusView is GET .../dns-provider's payload: the masked connection, the
 // current plan, and the publication/drift state.
 type StatusView struct {
-	Connected      *CredentialView        `json:"connected,omitempty"`
-	Plan           []PlannedRecord        `json:"plan"`
-	Publication    *PublicationView       `json:"publication,omitempty"`
-	Drift          *DriftStatusView       `json:"drift,omitempty"`
+	Connected   *CredentialView  `json:"connected,omitempty"`
+	Plan        []PlannedRecord  `json:"plan"`
+	Publication *PublicationView `json:"publication,omitempty"`
+	Drift       *DriftStatusView `json:"drift,omitempty"`
 }
 
 // PublicationView mirrors the stored publication state.
 type PublicationView struct {
-	PublishedAt *time.Time `json:"published_at,omitempty"`
-	PublishError string    `json:"publish_error,omitempty"`
-	RecordCount int        `json:"record_count"`
+	PublishedAt  *time.Time `json:"published_at,omitempty"`
+	PublishError string     `json:"publish_error,omitempty"`
+	RecordCount  int        `json:"record_count"`
 }
 
 // DriftStatusView is the drift health surface (GET .../dns-drift and the
 // cron's output shape).
 type DriftStatusView struct {
-	Status           string        `json:"status"` // unknown | ok | drift
-	Findings         []DriftFinding `json:"findings,omitempty"`
-	LastCheckedAt    *time.Time    `json:"last_checked_at,omitempty"`
-	PublishedAt      *time.Time    `json:"published_at,omitempty"`
-	Connected        bool          `json:"connected"`
+	Status        string         `json:"status"` // unknown | ok | drift
+	Findings      []DriftFinding `json:"findings,omitempty"`
+	LastCheckedAt *time.Time     `json:"last_checked_at,omitempty"`
+	PublishedAt   *time.Time     `json:"published_at,omitempty"`
+	Connected     bool           `json:"connected"`
 }
 
 // DriftFinding is one record whose live state diverges from the plan.
 type DriftFinding struct {
-	Kind     string `json:"kind"` // missing | changed
+	Kind     string `json:"kind"`   // missing | changed
 	Record   string `json:"record"` // type + name of the planned record
 	Expected string `json:"expected,omitempty"`
 	Actual   string `json:"actual,omitempty"`
@@ -561,7 +561,7 @@ func (s *Service) CheckDrift(ctx context.Context, d *models.Domain) (*DriftStatu
 		return driftViewOf(st), nil // nothing published — nothing to compare
 	}
 
-	provider, _, err := s.providerFor(credRow)
+	provider, err := s.providerFor(credRow)
 	if err != nil {
 		return nil, err
 	}

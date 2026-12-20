@@ -156,7 +156,7 @@ type tpolPred struct {
 	argN int
 }
 
-func tpolParseWhere(where string, argStart int) ([]tpolPred, int) {
+func tpolParseWhere(where string, argStart int) []tpolPred {
 	var preds []tpolPred
 	argN := argStart
 	for _, part := range strings.Split(where, " and ") {
@@ -172,7 +172,7 @@ func tpolParseWhere(where string, argStart int) ([]tpolPred, int) {
 			argN++
 		}
 	}
-	return preds, argN
+	return preds
 }
 
 func (s *tpolState) match(table string, preds []tpolPred, args []driver.NamedValue) [][]driver.Value {
@@ -213,9 +213,11 @@ func (s *tpolState) match(table string, preds []tpolPred, args []driver.NamedVal
 
 type tpolConn struct{ s *tpolState }
 
-func (c *tpolConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("tpol fake: no prepare") }
-func (c *tpolConn) Close() error                        { return nil }
-func (c *tpolConn) Begin() (driver.Tx, error)           { return tpolTx{}, nil }
+func (c *tpolConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("tpol fake: no prepare")
+}
+func (c *tpolConn) Close() error              { return nil }
+func (c *tpolConn) Begin() (driver.Tx, error) { return tpolTx{}, nil }
 
 type tpolTx struct{}
 
@@ -249,8 +251,10 @@ func (r *tpolRows) Next(dest []driver.Value) error {
 
 type tpolConnector struct{ state *tpolState }
 
-func (c tpolConnector) Connect(context.Context) (driver.Conn, error) { return &tpolConn{s: c.state}, nil }
-func (c tpolConnector) Driver() driver.Driver                        { return tpolDrv{} }
+func (c tpolConnector) Connect(context.Context) (driver.Conn, error) {
+	return &tpolConn{s: c.state}, nil
+}
+func (c tpolConnector) Driver() driver.Driver { return tpolDrv{} }
 
 type tpolDrv struct{}
 
@@ -274,24 +278,6 @@ func tpolGorm(t *testing.T, state *tpolState) *gorm.DB {
 	return gdb
 }
 
-func (c *tpolConn) whereOf(lower string) (string, int) {
-	i := strings.Index(lower, " where ")
-	if i < 0 {
-		return "", 1
-	}
-	rest := lower[i+len(" where "):]
-	argStart := 1
-	// Count the bindvars BEFORE the where clause (gorm orders them by
-	// appearance; our queries bind where-clauses first, so this is 1 — the
-	// offset/limit handling below adjusts when needed).
-	for _, kw := range []string{" order by ", " limit ", " offset "} {
-		if j := strings.Index(rest, kw); j >= 0 {
-			rest = rest[:j]
-		}
-	}
-	return strings.TrimSpace(rest), argStart
-}
-
 func (c *tpolConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	s := c.s
 	s.mu.Lock()
@@ -309,7 +295,7 @@ func (c *tpolConn) QueryContext(_ context.Context, query string, args []driver.N
 		return &tpolRows{cols: []string{"id"}, rows: [][]driver.Value{{id}}}, nil
 	case strings.HasPrefix(lower, "select count(*)"):
 		table, where := tpolSelectTail(lower)
-		preds, _ := tpolParseWhere(where, 1)
+		preds := tpolParseWhere(where, 1)
 		return &tpolRows{cols: []string{"count"},
 			rows: [][]driver.Value{{int64(len(s.match(table, preds, args)))}}}, nil
 	case strings.Contains(lower, "from transport_policies"):
@@ -344,10 +330,10 @@ func tpolSelectTail(lower string) (string, string) {
 	return table, strings.TrimSpace(where)
 }
 
-func (c *tpolConn) querySelect(table, lower string, args []driver.NamedValue) (driver.Rows, error) {
+func (c *tpolConn) querySelect(_, lower string, args []driver.NamedValue) (driver.Rows, error) {
 	s := c.s
 	table, where := tpolSelectTail(lower)
-	preds, _ := tpolParseWhere(where, 1)
+	preds := tpolParseWhere(where, 1)
 	matched := s.match(table, preds, args)
 	// order by priority asc, id asc → sort by the priority column then id.
 	if strings.Contains(lower, " order by priority") {
@@ -445,7 +431,7 @@ func (c *tpolConn) execUpdate(lower string, args []driver.NamedValue) (driver.Re
 		}{idx, tpolArg(args, n)})
 	}
 	where := strings.TrimSpace(lower[whereStart+len(" where "):])
-	preds, _ := tpolParseWhere(where, len(setters)+1)
+	preds := tpolParseWhere(where, len(setters)+1)
 	matched := 0
 	for _, row := range s.rows["transport_policies"] {
 		ok := true
@@ -476,7 +462,7 @@ func (c *tpolConn) execDelete(lower string, args []driver.NamedValue) (driver.Re
 	s := c.s
 	table := strings.TrimSpace(lower[len("delete from "):strings.Index(lower, " where ")])
 	where := strings.TrimSpace(lower[strings.Index(lower, " where ")+len(" where "):])
-	preds, _ := tpolParseWhere(where, 1)
+	preds := tpolParseWhere(where, 1)
 	kept := make([][]driver.Value, 0, len(s.rows[table]))
 	removed := int64(0)
 	for _, row := range s.rows[table] {
@@ -527,9 +513,10 @@ func newTpolHarness(t *testing.T) *tpolHarness {
 	return &tpolHarness{o: o, state: state, db: db}
 }
 
-
-func (h *tpolHarness) do(t *testing.T, role string, ws int, method, path, body string) *httptest.ResponseRecorder {
+func (h *tpolHarness) do(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	// Every request in this harness runs against the fixed test workspace.
+	ws := 5
 	var req *http.Request
 	if body != "" {
 		req = httptest.NewRequest(method, path, strings.NewReader(body))
@@ -537,7 +524,7 @@ func (h *tpolHarness) do(t *testing.T, role string, ws int, method, path, body s
 	} else {
 		req = httptest.NewRequest(method, path, nil)
 	}
-	req.Header.Set("Authorization", "Bearer "+tpolJWT(t, role, ws))
+	req.Header.Set("Authorization", "Bearer "+tpolJWT(t, "admin", ws))
 	// The test workspace binding (dmrWorkspaceBinding) scopes the ownership
 	// checks from this header.
 	req.Header.Set("X-Test-Workspace", strconv.Itoa(ws))
@@ -560,10 +547,9 @@ func TestTransportPolicyAdmin_CRUDRoundTrip(t *testing.T) {
 		"created_at": time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC),
 	})
 
-
 	// Create: the conditions validated through the strict evaluator, the row
 	// bound to the domain name + workspace.
-	rec := h.do(t, "admin", 5, http.MethodPost,
+	rec := h.do(t, http.MethodPost,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/transport-policies", domID),
 		`{"name": "tighten", "priority": 1, "conditions": [{"field": "mail_from", "operator": "ends_with", "value": "prio.example"}],
 		  "max_message_size": 4096, "msg_rate_per_min": 3}`)
@@ -585,14 +571,14 @@ func TestTransportPolicyAdmin_CRUDRoundTrip(t *testing.T) {
 	}
 
 	// List: exactly the created policy.
-	rec = h.do(t, "admin", 5, http.MethodGet,
+	rec = h.do(t, http.MethodGet,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/transport-policies", domID), "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list = %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// Patch: flip the reject override.
-	rec = h.do(t, "admin", 5, http.MethodPatch,
+	rec = h.do(t, http.MethodPatch,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/transport-policies/%d", domID, created.Data.ID),
 		`{"reject": true, "reject_reason": "ops blocked"}`)
 	if rec.Code != http.StatusOK {
@@ -600,12 +586,12 @@ func TestTransportPolicyAdmin_CRUDRoundTrip(t *testing.T) {
 	}
 
 	// Delete: once OK, then 404 (missing reads as missing).
-	rec = h.do(t, "admin", 5, http.MethodDelete,
+	rec = h.do(t, http.MethodDelete,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/transport-policies/%d", domID, created.Data.ID), "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("delete = %d: %s", rec.Code, rec.Body.String())
 	}
-	rec = h.do(t, "admin", 5, http.MethodDelete,
+	rec = h.do(t, http.MethodDelete,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/transport-policies/%d", domID, created.Data.ID), "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("second delete = %d, want 404", rec.Code)
@@ -636,7 +622,7 @@ func TestTransportPolicyAdmin_ValidationAndIsolation(t *testing.T) {
 		`{"name": "x", "reject_reason": "orphan reason"}`,
 		`{"name": "x", "msg_rate_per_min": -5}`,
 	} {
-		rec := h.do(t, "admin", 5, http.MethodPost,
+		rec := h.do(t, http.MethodPost,
 			fmt.Sprintf("/api/v1/workspaces/current/domains/%d/transport-policies", domID), body)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("invalid create %s → %d: %s, want 400", body, rec.Code, rec.Body.String())
@@ -647,7 +633,7 @@ func TestTransportPolicyAdmin_ValidationAndIsolation(t *testing.T) {
 	}
 
 	// A foreign domain reads as 404 (isolation never leaks existence).
-	rec := h.do(t, "admin", 5, http.MethodGet,
+	rec := h.do(t, http.MethodGet,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/transport-policies", foreignDom), "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("foreign domain list = %d, want 404", rec.Code)
@@ -658,13 +644,13 @@ func TestTransportPolicyAdmin_ValidationAndIsolation(t *testing.T) {
 		"workspace_id": 6, "domain_name": "foreign.example", "name": "theirs",
 		"priority": 1, "enabled": true, "conditions": "[]",
 	})
-	rec = h.do(t, "admin", 5, http.MethodPatch,
+	rec = h.do(t, http.MethodPatch,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/transport-policies/%d", domID, polID),
 		`{"enabled": false}`)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("foreign policy patch = %d, want 404", rec.Code)
 	}
-	rec = h.do(t, "admin", 5, http.MethodDelete,
+	rec = h.do(t, http.MethodDelete,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/transport-policies/%d", domID, polID), "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("foreign policy delete = %d, want 404", rec.Code)

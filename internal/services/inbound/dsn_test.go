@@ -28,7 +28,7 @@ import (
 // dsnFixture builds a multipart/report;report-type=delivery-status message
 // around one delivery-status part body. statusPart is the raw per-message +
 // per-recipient field text (CRLF-joined by this helper).
-func dsnFixture(statusPart string, extraParts ...string) []byte {
+func dsnFixture(statusPart string) []byte {
 	var b strings.Builder
 	b.WriteString("From: Mail Delivery System <MAILER-DAEMON@mx.remote.test>\r\n")
 	b.WriteString("To: bounce+6ba7b8109dad11d180b400c04fd430c8=deadbeefdeadbeefdead@bounce.mail.example.test\r\n")
@@ -46,11 +46,6 @@ func dsnFixture(statusPart string, extraParts ...string) []byte {
 	b.WriteString(statusPart)
 	if !strings.HasSuffix(statusPart, "\r\n") {
 		b.WriteString("\r\n")
-	}
-	for _, p := range extraParts {
-		b.WriteString("--=_dsn\r\n")
-		b.WriteString(p)
-		b.WriteString("--=_dsn\r\n")
 	}
 	b.WriteString("--=_dsn--\r\n")
 	return []byte(b.String())

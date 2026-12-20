@@ -167,11 +167,12 @@ func (s *shState) eventPayloads() []struct {
 	Type     string
 	Metadata string
 } {
-	var out []struct {
+	rows := s.rowsOf("events")
+	out := make([]struct {
 		Type     string
 		Metadata string
-	}
-	for _, m := range s.rowsOf("events") {
+	}, 0, len(rows))
+	for _, m := range rows {
 		md, _ := m["metadata"].(string)
 		out = append(out, struct {
 			Type     string
@@ -599,26 +600,6 @@ func shBindToken(s string) (int, error) {
 }
 
 // ---------- fixtures + server ----------
-
-func newSettingsServer(t *testing.T) (*okapi.TestServer, *shState, *settings.Provider) {
-	t.Helper()
-	state := newShState()
-	gdb := shGorm(t, state)
-	h := NewSettingHandler(
-		repositories.NewSettingRepository(gdb),
-		audit.NewLogger(eventbus.New(repositories.NewEventRepository(gdb))),
-	)
-	h.SetHistoryRepo(repositories.NewSettingHistoryRepository(gdb))
-	// A real provider over the same fake DB pins the invalidate-on-write
-	// contract: without Invalidate the TTL cache would serve stale values.
-	provider := settings.NewProvider(repositories.NewSettingRepository(gdb))
-	h.SetSettingsProvider(provider)
-	o := okapi.NewTestServer(t)
-	o.Get("/admin/settings/history", okapi.H(h.GetSettingHistory))
-	o.Post("/admin/settings/history/rollback", okapi.H(h.RollbackSetting))
-	o.Put("/admin/settings", okapi.H(h.UpdateSettings))
-	return o, state, provider
-}
 
 func doSettingsReq(t *testing.T, o *okapi.TestServer, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()

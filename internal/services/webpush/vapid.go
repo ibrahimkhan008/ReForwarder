@@ -27,7 +27,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"net/url"
 	"time"
 )
@@ -52,8 +51,14 @@ func GenerateKeys() (publicB64, privateB64 string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("webpush: generate VAPID key: %w", err)
 	}
-	privRaw := key.D.FillBytes(make([]byte, 32))
-	pubRaw := elliptic.Marshal(elliptic.P256(), key.PublicKey.X, key.PublicKey.Y)
+	privRaw, err := key.Bytes()
+	if err != nil {
+		return "", "", fmt.Errorf("webpush: generate VAPID key: %w", err)
+	}
+	pubRaw, err := key.PublicKey.Bytes()
+	if err != nil {
+		return "", "", fmt.Errorf("webpush: generate VAPID key: %w", err)
+	}
 	return base64.RawURLEncoding.EncodeToString(pubRaw),
 		base64.RawURLEncoding.EncodeToString(privRaw),
 		nil
@@ -72,14 +77,14 @@ func loadVAPIDKey(publicB64, privateB64 string) (*vapidKeyPair, error) {
 		return nil, fmt.Errorf("webpush: VAPID private key must be 32 bytes, got %d", len(privRaw))
 	}
 
-	curve := elliptic.P256()
-	x, y := curve.ScalarBaseMult(privRaw)
-	priv := &ecdsa.PrivateKey{
-		PublicKey: ecdsa.PublicKey{Curve: curve, X: x, Y: y},
-		D:         new(big.Int).SetBytes(privRaw),
+	priv, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), privRaw)
+	if err != nil {
+		return nil, fmt.Errorf("webpush: VAPID private key is not a valid P-256 scalar: %w", err)
 	}
-
-	derived := elliptic.Marshal(curve, x, y)
+	derived, err := priv.PublicKey.Bytes()
+	if err != nil {
+		return nil, fmt.Errorf("webpush: VAPID private key is not a valid P-256 scalar: %w", err)
+	}
 	if publicB64 != "" {
 		pubRaw, err := base64.RawURLEncoding.DecodeString(publicB64)
 		if err != nil {

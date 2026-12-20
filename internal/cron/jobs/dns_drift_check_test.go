@@ -26,8 +26,8 @@ import (
 
 	"github.com/goposta/posta/internal/models"
 	"github.com/goposta/posta/internal/services/crypto"
-	"github.com/goposta/posta/internal/services/domain"
 	"github.com/goposta/posta/internal/services/dnsmanager"
+	"github.com/goposta/posta/internal/services/domain"
 	"gorm.io/gorm"
 )
 

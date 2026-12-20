@@ -87,12 +87,6 @@ func (f *limiterFakeRedis) Get(_ context.Context, key string) *redis.StringCmd {
 	return cmd
 }
 
-func (f *limiterFakeRedis) count(key string) int64 {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.counts[key]
-}
-
 func TestRedisLimiter_AllowWithinLimits(t *testing.T) {
 	fake := newLimiterFakeRedis()
 	l := NewRedisLimiter(fake, 3, 5)

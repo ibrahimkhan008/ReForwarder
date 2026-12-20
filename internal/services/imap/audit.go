@@ -30,19 +30,19 @@ import (
 // audit logger uses. Action-specific events use the "imap.<action>" type
 // namespace.
 const (
-	AuditAuthSuccess        = "imap.auth.success"
-	AuditAuthFailure        = "imap.auth.failure"
-	AuditSelect             = "imap.select"
-	AuditAppend             = "imap.append"
-	AuditAppendQuotaDenied  = "imap.append.quota_denied"
-	AuditStore              = "imap.store"
-	AuditStoreConflict      = "imap.store.conflict"
-	AuditExpunge            = "imap.expunge"
-	AuditCopy               = "imap.copy"
-	AuditMove               = "imap.move"
-	AuditSearch             = "imap.search"
-	AuditFetch              = "imap.fetch"
-	AuditCleartextAuthDeny  = "imap.auth.cleartext_denied"
+	AuditAuthSuccess       = "imap.auth.success"
+	AuditAuthFailure       = "imap.auth.failure"
+	AuditSelect            = "imap.select"
+	AuditAppend            = "imap.append"
+	AuditAppendQuotaDenied = "imap.append.quota_denied"
+	AuditStore             = "imap.store"
+	AuditStoreConflict     = "imap.store.conflict"
+	AuditExpunge           = "imap.expunge"
+	AuditCopy              = "imap.copy"
+	AuditMove              = "imap.move"
+	AuditSearch            = "imap.search"
+	AuditFetch             = "imap.fetch"
+	AuditCleartextAuthDeny = "imap.auth.cleartext_denied"
 )
 
 // NewEventAuditLogger returns an AuditFunc publishing into the events

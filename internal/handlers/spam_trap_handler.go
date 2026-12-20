@@ -58,7 +58,7 @@ type SpamTrapListRequest struct {
 }
 
 type SpamTrapCreateRequest struct {
-	ID int `param:"id" doc:"Domain ID; the workspace's own"`
+	ID   int `param:"id" doc:"Domain ID; the workspace's own"`
 	Body struct {
 		LocalPart string `json:"local_part" required:"true" minLength:"1" maxLength:"255" doc:"The trap's local part (lowercased; the address is local_part@domain)"`
 		Note      string `json:"note" maxLength:"255" doc:"Optional operator note (e.g. where the address was published)"`

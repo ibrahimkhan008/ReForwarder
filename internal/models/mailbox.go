@@ -48,15 +48,15 @@ type Mailbox struct {
 	ID     uint `json:"id" gorm:"primaryKey"`
 	UserID uint `json:"user_id" gorm:"index;not null;uniqueIndex:idx_mailboxes_user_name"`
 	// (user_id, name) is unique — one mailbox name per owner.
-	WorkspaceID  *uint         `json:"workspace_id,omitempty" gorm:"index"`
-	Name         string        `json:"name" gorm:"size:255;not null;uniqueIndex:idx_mailboxes_user_name"`
-	QuotaBytes   int64         `json:"quota_bytes" gorm:"not null;default:0"`
+	WorkspaceID *uint  `json:"workspace_id,omitempty" gorm:"index"`
+	Name        string `json:"name" gorm:"size:255;not null;uniqueIndex:idx_mailboxes_user_name"`
+	QuotaBytes  int64  `json:"quota_bytes" gorm:"not null;default:0"`
 	// QuotaMessages caps the mailbox's message count (ADR-003 decision 5);
 	// 0 = unlimited. Enforced by the mailstore quota enforcer at append/copy.
-	QuotaMessages int64        `json:"quota_messages" gorm:"not null;default:0"`
-	UsedBytes    int64         `json:"used_bytes" gorm:"not null;default:0"`
-	MessageCount int64         `json:"message_count" gorm:"not null;default:0"`
-	Status       MailboxStatus `json:"status" gorm:"size:32;not null;default:'active';index"`
+	QuotaMessages int64         `json:"quota_messages" gorm:"not null;default:0"`
+	UsedBytes     int64         `json:"used_bytes" gorm:"not null;default:0"`
+	MessageCount  int64         `json:"message_count" gorm:"not null;default:0"`
+	Status        MailboxStatus `json:"status" gorm:"size:32;not null;default:'active';index"`
 	// Retention policy (ADR-003 decision 7, SF-81): messages older than
 	// RetentionDays (counted from the server-controlled ingest time, never
 	// the sender-supplied Date header) or beyond RetentionMaxCount (oldest

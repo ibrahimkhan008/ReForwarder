@@ -52,12 +52,10 @@ const (
 
 // mhHarness wires the handler onto the okapi test server under the same
 // gating as production routes (jwtOnly; no workspace middleware — personal
-// scope) and holds fixtures for both users.
+// scope).
 type mhHarness struct {
-	f     *mhFixture
-	o     *okapi.TestServer
-	alice *mhUser
-	bob   *mhUser
+	f *mhFixture
+	o *okapi.TestServer
 }
 
 type mhUser struct {
@@ -202,10 +200,6 @@ const mhEvilHTML = `<div onclick="steal()"><p>Hello <b>world</b></p>` +
 	`<iframe src="https://evil.example"></iframe>` +
 	`<style>@import url(https://evil.example/x.css); p { color: red; background: url(https://evil.example/bg.png) }</style>` +
 	`</div>`
-
-func mhB64(b []byte) string {
-	return base64.StdEncoding.EncodeToString(b)
-}
 
 // decodeEnvelope pulls {"success":…, "data":…} out of a response.
 func mhDecodeEnvelope(t *testing.T, rec *httptest.ResponseRecorder) (bool, json.RawMessage) {
@@ -845,7 +839,7 @@ func TestMail_ListAndSearch(t *testing.T) {
 // mhFakeSearcher implements mailstore.Searcher over the fake state: substring
 // match on subject + body_text, folder-narrow honored, limit/offset applied.
 type mhFakeSearcher struct {
-	state          *mhState
+	state           *mhState
 	sawFolderNarrow bool
 }
 

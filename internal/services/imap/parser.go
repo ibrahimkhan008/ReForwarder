@@ -142,7 +142,7 @@ func (r *lineReader) tokenize() (*commandTokens, error) {
 	cmd.lineN = 1
 	var pending []token
 	for {
-		rest, toks, litAtEnd, err := scanLine(line, r)
+		toks, litAtEnd, err := scanLine(line, r)
 		if err != nil {
 			// An oversized literal keeps the tag parsed so far: the session
 			// can answer tagged NO and resynchronize on the next line.
@@ -155,7 +155,6 @@ func (r *lineReader) tokenize() (*commandTokens, error) {
 		}
 		pending = append(pending, toks...)
 		if !litAtEnd {
-			_ = rest
 			break
 		}
 		// The literal consumed the end of the line; the command continues
@@ -182,52 +181,52 @@ func (r *lineReader) tokenize() (*commandTokens, error) {
 // scanLine scans one physical line into tokens. When the line ends with a
 // literal marker the literal is read from the wire and appended as a token,
 // and litAtEnd=true tells the caller to continue on the next line.
-func scanLine(line string, r *lineReader) (rest string, toks []token, litAtEnd bool, err error) {
+func scanLine(line string, r *lineReader) (toks []token, litAtEnd bool, err error) {
 	i := 0
 	for i < len(line) {
 		c := line[i]
-		switch {
-		case c == ' ':
+		switch c {
+		case ' ':
 			i++
-		case c == '(':
+		case '(':
 			toks = append(toks, token{Kind: '('})
 			i++
-		case c == ')':
+		case ')':
 			toks = append(toks, token{Kind: ')'})
 			i++
-		case c == '"':
+		case '"':
 			s, ni, perr := scanQuoted(line, i)
 			if perr != nil {
-				return "", nil, false, perr
+				return nil, false, perr
 			}
 			toks = append(toks, token{Kind: 's', Val: s})
 			i = ni
-		case c == '{':
+		case '{':
 			n, nonSync, ni, perr := scanLiteralMarker(line, i)
 			if perr != nil {
-				return "", toks, false, perr
+				return toks, false, perr
 			}
 			if ni != len(line) {
-				return "", toks, false, fmt.Errorf("%w: literal marker must end the line", errProtocol)
+				return toks, false, fmt.Errorf("%w: literal marker must end the line", errProtocol)
 			}
 			data, lerr := r.readLiteral(int64(n), nonSync)
 			if lerr != nil {
 				// Keep the tokens parsed so far (the tag leads them) so the
 				// session can answer tagged NO on an oversized literal.
-				return "", toks, false, lerr
+				return toks, false, lerr
 			}
 			toks = append(toks, token{Kind: 's', Val: string(data)})
-			return "", toks, true, nil
+			return toks, true, nil
 		default:
 			s, ni, perr := scanAtom(line, i)
 			if perr != nil {
-				return "", nil, false, perr
+				return nil, false, perr
 			}
 			toks = append(toks, token{Kind: 'a', Val: s})
 			i = ni
 		}
 	}
-	return "", toks, false, nil
+	return toks, false, nil
 }
 
 // scanQuoted reads a quoted string starting at line[i] == '"'.

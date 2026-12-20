@@ -140,7 +140,6 @@ type fakeProvider struct {
 	published []DNSRecordSpec
 	readErr   error
 	pubErr    error
-	verified  *int // counts verify calls through the service's verify seam
 }
 
 func (f *fakeProvider) Kind() string { return "fake" }
@@ -177,13 +176,13 @@ func (m *memKeys) FindByDomainID(uint) ([]models.DomainSigningKey, error) {
 // svcTest is one service-test assembly: memory stores, a fake provider
 // factory, an injectable verify seam, and the domain under test.
 type svcTest struct {
-	t        *testing.T
-	svc      *Service
-	provider *fakeProvider
-	alerter  *recorderDriftAlerter
-	creds    *memCreds
-	states   *memStates
-	domains  *memDomains
+	t           *testing.T
+	svc         *Service
+	provider    *fakeProvider
+	alerter     *recorderDriftAlerter
+	creds       *memCreds
+	states      *memStates
+	domains     *memDomains
 	verifyCalls *int
 }
 
@@ -269,7 +268,7 @@ func TestMaskCredentialNeverRevealsSecret(t *testing.T) {
 // Connect stores the credential encrypted (enc: prefix, no plaintext) and the
 // API view is masked: the raw token appears nowhere in the response.
 func TestConnectStoresEncryptedAndMasksResponse(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.connect(d)
 
@@ -303,7 +302,7 @@ func TestConnectStoresEncryptedAndMasksResponse(t *testing.T) {
 // nothing is stored (ADR-007 decision 2's pre-write validation, applied to
 // the credential itself).
 func TestConnectRejectsRejectedCredential(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.provider.readErr = ErrUnauthorized
 
@@ -334,7 +333,7 @@ func TestConnectUnknownProviderIsTyped(t *testing.T) {
 
 // Per-domain revocation: Disconnect removes the credential.
 func TestDisconnectRemovesCredential(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.connect(d)
 
@@ -351,7 +350,7 @@ func TestDisconnectRemovesCredential(t *testing.T) {
 
 // Publish requires a connection (typed ErrNotConnected).
 func TestPublishRequiresConnection(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	_, err := x.svc.PublishDomainRecords(context.Background(), d)
 	if !errorsIs(err, ErrNotConnected) {
@@ -362,7 +361,7 @@ func TestPublishRequiresConnection(t *testing.T) {
 // Fail-closed (ADR-008 decision 2): an unverified domain is refused and the
 // provider is never called.
 func TestPublishRefusesUnverifiedDomain(t *testing.T) {
-	d := planDomain("example.com", false)
+	d := planDomain(false)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.connect(d)
 
@@ -379,7 +378,7 @@ func TestPublishRefusesUnverifiedDomain(t *testing.T) {
 // ALWAYS runs the R-07 verification flow and persists its outcome on the
 // domain, and the publication baseline is recorded for drift comparison.
 func TestPublishAlwaysRunsVerificationAndRecordsBaseline(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.connect(d)
 
@@ -418,12 +417,12 @@ func TestPublishAlwaysRunsVerificationAndRecordsBaseline(t *testing.T) {
 // A provider publish failure is typed, carries the applied prefix, and is
 // persisted on the state row for the UI.
 func TestPublishFailureIsTypedAndRecorded(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.connect(d)
 
 	x.provider.pubErr = &PublishError{
-		Zone: d.Domain,
+		Zone:    d.Domain,
 		Applied: []DNSRecordSpec{{Type: "TXT", Name: "example.com", Value: "v=spf1 ~all"}},
 		Failed:  DNSRecordSpec{Type: "TXT", Name: "_dmarc.example.com", Value: "v=DMARC1"},
 		Cause:   ErrUnauthorized,
@@ -456,7 +455,7 @@ func TestPublishFailureIsTypedAndRecorded(t *testing.T) {
 // Mail routing requested without a mail host is a typed configuration error,
 // not a silent narrowing to the four deliverability records.
 func TestPublishMailRoutingWithoutMailHostIsTyped(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{IncludeMailRouting: true})
 	x.connect(d)
 
@@ -471,7 +470,7 @@ func TestPublishMailRoutingWithoutMailHostIsTyped(t *testing.T) {
 
 // The managed DKIM key's TXT record feeds the plan through the dkimTXT seam.
 func TestPublishPlanUsesManagedDKIMKey(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.svc.SetDKIMTXT(func(encryptedPem, algorithm string) (string, error) {
 		return "v=DKIM1; h=sha256; k=ed25519; p=pubkey", nil
@@ -506,7 +505,7 @@ func (x *svcTest) seedBaseline(d *models.Domain) {
 
 // Live records matching the baseline report ok.
 func TestDriftOKWhenLiveMatchesBaseline(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.seedBaseline(d)
 
@@ -525,7 +524,7 @@ func TestDriftOKWhenLiveMatchesBaseline(t *testing.T) {
 // A missing or changed record is drift: typed findings, persisted verdict,
 // and an alert event on the transition.
 func TestDriftDetectsMissingAndChanged(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.seedBaseline(d)
 
@@ -573,7 +572,7 @@ func TestDriftDetectsMissingAndChanged(t *testing.T) {
 // A second check with live matching again resolves the drift and fires the
 // resolved alert.
 func TestDriftResolutionFiresResolvedAlert(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.seedBaseline(d)
 
@@ -610,7 +609,7 @@ func TestDriftResolutionFiresResolvedAlert(t *testing.T) {
 // A provider outage is NOT drift: the error surfaces, the stored verdict
 // stays untouched, no alert fires.
 func TestDriftProviderOutageLeavesVerdictUntouched(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.seedBaseline(d)
 
@@ -633,7 +632,7 @@ func TestDriftProviderOutageLeavesVerdictUntouched(t *testing.T) {
 // Nothing published (or no baseline) → unknown, and the provider is never
 // consulted.
 func TestDriftWithoutBaselineIsUnknown(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.connect(d)
 
@@ -652,7 +651,7 @@ func TestDriftWithoutBaselineIsUnknown(t *testing.T) {
 // Unrelated live records are NOT drift: the automation owns its records, not
 // the whole zone.
 func TestDriftIgnoresUnrelatedRecords(t *testing.T) {
-	d := planDomain("example.com", true)
+	d := planDomain(true)
 	x := newSvcTest(t, d, PlanOptions{})
 	x.seedBaseline(d)
 

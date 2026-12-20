@@ -107,7 +107,7 @@ func (b *ConnectionBudget) throttleDelay(used int64) time.Duration {
 type budgetConn struct {
 	net.Conn
 	budget *ConnectionBudget
-	used     atomic.Int64
+	used   atomic.Int64
 	// disconnected makes the over-budget disconnect metric one-shot per conn.
 	disconnected atomic.Bool
 }

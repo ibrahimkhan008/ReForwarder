@@ -35,10 +35,10 @@ import (
 
 func TestIPAllowed(t *testing.T) {
 	cases := []struct {
-		name      string
-		allowed   []string
-		clientIP  string
-		want      bool
+		name     string
+		allowed  []string
+		clientIP string
+		want     bool
 	}{
 		// An empty allowlist permits everything — the API-key default.
 		{"empty allowlist permits any ip", nil, "203.0.113.7", true},

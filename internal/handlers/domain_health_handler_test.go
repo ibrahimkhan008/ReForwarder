@@ -214,7 +214,6 @@ func TestDomainHealthDiagnosePersistsAndAudits(t *testing.T) {
 	}
 }
 
-
 // ---------- OB-1 SetDeliveryMode (route wiring by the coordinator) ----------
 
 func newDomainServerWithRoutes(t *testing.T) (*okapi.TestServer, *dmrState) {

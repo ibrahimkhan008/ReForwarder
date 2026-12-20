@@ -84,7 +84,7 @@ func (p *DigitalOceanProvider) doJSON(ctx context.Context, method, path string, 
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, fmt.Errorf("%w: reading response: %v", ErrProviderUnavailable, err)
@@ -201,7 +201,7 @@ func (p *DigitalOceanProvider) PublishRecordSet(ctx context.Context, zone string
 			"type": spec.Type,
 			"name": relativeName(zone, spec.Name),
 			"data": spec.Value,
-			"ttl":  ttlOr(spec.TTL, 300),
+			"ttl":  ttlOr(spec.TTL),
 		}
 		if spec.Type == "MX" {
 			payload["priority"] = mxPriorityOr(spec.Priority)

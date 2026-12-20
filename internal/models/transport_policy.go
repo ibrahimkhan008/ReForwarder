@@ -47,7 +47,7 @@ type TransportPolicy struct {
 	DomainName string `json:"domain_name" gorm:"size:255;not null;index"`
 	Name       string `json:"name" gorm:"size:255;not null"`
 	// Priority orders evaluation (lower evaluated first; first match wins).
-	Priority int `json:"priority" gorm:"not null;default:100"`
+	Priority int  `json:"priority" gorm:"not null;default:100"`
 	Enabled  bool `json:"enabled" gorm:"not null;default:true"`
 	// Conditions is the envelope-fact rule set (models.FilterRules JSON —
 	// the FilterRule shape reused for its Field/Operator/Value triple; the

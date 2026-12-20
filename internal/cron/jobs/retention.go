@@ -296,61 +296,11 @@ func minDays(a, b int) int {
 const notificationRetentionDays = 90
 
 func (j *RetentionCleanupJob) Run(_ context.Context, _ *asynq.Client) error {
-	if j.notificationRepo != nil {
-		before := time.Now().AddDate(0, 0, -notificationRetentionDays)
-		if deleted, err := j.notificationRepo.Prune(before); err != nil {
-			logger.Error("retention cleanup: failed to prune notifications", "error", err)
-		} else if deleted > 0 {
-			logger.Info("retention cleanup: pruned notifications", "count", deleted)
-		}
-	}
+	j.pruneNotifications()
 
 	// Clean up email logs (and any blob-stored attachments).
 	emailRetention := j.settings.RetentionDays()
-	if emailRetention > 0 {
-		before := time.Now().AddDate(0, 0, -emailRetention)
-
-		// Outbound attachments
-		if j.blobStore != nil {
-			if jsons, err := j.emailRepo.AttachmentsJSONOlderThan(before); err == nil {
-				n := j.deleteOutboundAttachmentBlobs(jsons)
-				if n > 0 {
-					logger.Info("retention cleanup: deleted outbound attachment blobs", "count", n)
-				}
-			} else {
-				logger.Error("retention cleanup: failed to enumerate outbound attachments", "error", err)
-			}
-		}
-
-		deleted, err := j.emailRepo.DeleteOlderThan(before)
-		if err != nil {
-			logger.Error("retention cleanup: failed to delete old emails", "error", err)
-		} else if deleted > 0 {
-			logger.Info("retention cleanup: deleted old emails", "count", deleted, "older_than_days", emailRetention)
-		}
-
-		if j.inboundEmailRepo != nil {
-			// Inbound attachments + raw .eml
-			if j.blobStore != nil {
-				if jsons, rawKeys, err := j.inboundEmailRepo.InboundBlobKeysOlderThan(before); err == nil {
-					n := j.deleteInboundAttachmentBlobs(jsons)
-					r := j.deleteRawKeys(rawKeys)
-					if n+r > 0 {
-						logger.Info("retention cleanup: deleted inbound blobs", "attachments", n, "raw_eml", r)
-					}
-				} else {
-					logger.Error("retention cleanup: failed to enumerate inbound blobs", "error", err)
-				}
-			}
-
-			deleted, err := j.inboundEmailRepo.DeleteOlderThan(before)
-			if err != nil {
-				logger.Error("retention cleanup: failed to delete old inbound emails", "error", err)
-			} else if deleted > 0 {
-				logger.Info("retention cleanup: deleted old inbound emails", "count", deleted, "older_than_days", emailRetention)
-			}
-		}
-	}
+	j.cleanupEmailLogs(emailRetention)
 
 	j.cleanupMessages()
 
@@ -360,75 +310,14 @@ func (j *RetentionCleanupJob) Run(_ context.Context, _ *asynq.Client) error {
 	attachmentRetention := capDays(j.settings.EmailAttachmentRetentionDays(), emailRetention)
 
 	// Scrub attachments off records that outlive the attachment window (keeps the row).
-	if attachmentRetention > 0 {
-		before := time.Now().AddDate(0, 0, -attachmentRetention)
-
-		if j.blobStore != nil {
-			if jsons, err := j.emailRepo.AttachmentsJSONOlderThan(before); err == nil {
-				j.deleteOutboundAttachmentBlobs(jsons)
-			} else {
-				logger.Error("retention cleanup: failed to enumerate outbound attachments for scrub", "error", err)
-			}
-		}
-		if scrubbed, err := j.emailRepo.ScrubAttachmentsOlderThan(before); err != nil {
-			logger.Error("retention cleanup: failed to scrub outbound attachments", "error", err)
-		} else if scrubbed > 0 {
-			logger.Info("retention cleanup: scrubbed outbound attachments", "count", scrubbed, "older_than_days", attachmentRetention)
-		}
-
-		if j.inboundEmailRepo != nil {
-			if j.blobStore != nil {
-				if jsons, _, err := j.inboundEmailRepo.InboundBlobKeysOlderThan(before); err == nil {
-					j.deleteInboundAttachmentBlobs(jsons)
-				} else {
-					logger.Error("retention cleanup: failed to enumerate inbound attachments for scrub", "error", err)
-				}
-			}
-			if scrubbed, err := j.inboundEmailRepo.ScrubAttachmentsOlderThan(before); err != nil {
-				logger.Error("retention cleanup: failed to scrub inbound attachments", "error", err)
-			} else if scrubbed > 0 {
-				logger.Info("retention cleanup: scrubbed inbound attachments", "count", scrubbed, "older_than_days", attachmentRetention)
-			}
-		}
-	}
+	j.scrubAttachments(attachmentRetention)
 
 	// Scrub bodies off records that outlive the body window (keeps the row).
-	if bodyRetention > 0 {
-		before := time.Now().AddDate(0, 0, -bodyRetention)
-
-		if scrubbed, err := j.emailRepo.ScrubBodiesOlderThan(before); err != nil {
-			logger.Error("retention cleanup: failed to scrub outbound bodies", "error", err)
-		} else if scrubbed > 0 {
-			logger.Info("retention cleanup: scrubbed outbound bodies", "count", scrubbed, "older_than_days", bodyRetention)
-		}
-
-		if j.inboundEmailRepo != nil {
-			if scrubbed, err := j.inboundEmailRepo.ScrubBodiesOlderThan(before); err != nil {
-				logger.Error("retention cleanup: failed to scrub inbound bodies", "error", err)
-			} else if scrubbed > 0 {
-				logger.Info("retention cleanup: scrubbed inbound bodies", "count", scrubbed, "older_than_days", bodyRetention)
-			}
-		}
-	}
+	j.scrubBodies(bodyRetention)
 
 	// The raw .eml holds both body and attachments, so purge it at the shorter of
 	// the two windows — it must never outlive either content type.
-	if rawRetention := minDays(bodyRetention, attachmentRetention); rawRetention > 0 && j.inboundEmailRepo != nil {
-		before := time.Now().AddDate(0, 0, -rawRetention)
-
-		if j.blobStore != nil {
-			if _, rawKeys, err := j.inboundEmailRepo.InboundBlobKeysOlderThan(before); err == nil {
-				j.deleteRawKeys(rawKeys)
-			} else {
-				logger.Error("retention cleanup: failed to enumerate inbound raw blobs for scrub", "error", err)
-			}
-		}
-		if scrubbed, err := j.inboundEmailRepo.ScrubRawOlderThan(before); err != nil {
-			logger.Error("retention cleanup: failed to scrub inbound raw messages", "error", err)
-		} else if scrubbed > 0 {
-			logger.Info("retention cleanup: scrubbed inbound raw messages", "count", scrubbed, "older_than_days", rawRetention)
-		}
-	}
+	j.scrubRawEml(bodyRetention, attachmentRetention)
 
 	// Clean up audit/event logs
 	auditRetention := j.settings.AuditLogRetentionDays()
@@ -614,6 +503,154 @@ func (j *RetentionCleanupJob) Run(_ context.Context, _ *asynq.Client) error {
 	return nil
 }
 
+// pruneNotifications prunes read-and-settled inbox items past their fixed
+// window (the inbox is a UI convenience, not a record).
+func (j *RetentionCleanupJob) pruneNotifications() {
+	if j.notificationRepo == nil {
+		return
+	}
+	before := time.Now().AddDate(0, 0, -notificationRetentionDays)
+	if deleted, err := j.notificationRepo.Prune(before); err != nil {
+		logger.Error("retention cleanup: failed to prune notifications", "error", err)
+	} else if deleted > 0 {
+		logger.Info("retention cleanup: pruned notifications", "count", deleted)
+	}
+}
+
+// cleanupEmailLogs deletes the email-log family (outbound and inbound rows,
+// plus their blob-stored attachments and raw .eml) past the platform window.
+func (j *RetentionCleanupJob) cleanupEmailLogs(emailRetention int) {
+	if emailRetention <= 0 {
+		return
+	}
+	before := time.Now().AddDate(0, 0, -emailRetention)
+
+	// Outbound attachments
+	if j.blobStore != nil {
+		if jsons, err := j.emailRepo.AttachmentsJSONOlderThan(before); err == nil {
+			n := j.deleteOutboundAttachmentBlobs(jsons)
+			if n > 0 {
+				logger.Info("retention cleanup: deleted outbound attachment blobs", "count", n)
+			}
+		} else {
+			logger.Error("retention cleanup: failed to enumerate outbound attachments", "error", err)
+		}
+	}
+
+	deleted, err := j.emailRepo.DeleteOlderThan(before)
+	if err != nil {
+		logger.Error("retention cleanup: failed to delete old emails", "error", err)
+	} else if deleted > 0 {
+		logger.Info("retention cleanup: deleted old emails", "count", deleted, "older_than_days", emailRetention)
+	}
+
+	if j.inboundEmailRepo != nil {
+		// Inbound attachments + raw .eml
+		if j.blobStore != nil {
+			if jsons, rawKeys, err := j.inboundEmailRepo.InboundBlobKeysOlderThan(before); err == nil {
+				n := j.deleteInboundAttachmentBlobs(jsons)
+				r := j.deleteRawKeys(rawKeys)
+				if n+r > 0 {
+					logger.Info("retention cleanup: deleted inbound blobs", "attachments", n, "raw_eml", r)
+				}
+			} else {
+				logger.Error("retention cleanup: failed to enumerate inbound blobs", "error", err)
+			}
+		}
+
+		deleted, err := j.inboundEmailRepo.DeleteOlderThan(before)
+		if err != nil {
+			logger.Error("retention cleanup: failed to delete old inbound emails", "error", err)
+		} else if deleted > 0 {
+			logger.Info("retention cleanup: deleted old inbound emails", "count", deleted, "older_than_days", emailRetention)
+		}
+	}
+}
+
+// scrubAttachments removes attachment content off records that outlive the
+// attachment window — blob payloads first, then the JSON pointers — keeping
+// the row itself.
+func (j *RetentionCleanupJob) scrubAttachments(attachmentRetention int) {
+	if attachmentRetention <= 0 {
+		return
+	}
+	before := time.Now().AddDate(0, 0, -attachmentRetention)
+
+	if j.blobStore != nil {
+		if jsons, err := j.emailRepo.AttachmentsJSONOlderThan(before); err == nil {
+			j.deleteOutboundAttachmentBlobs(jsons)
+		} else {
+			logger.Error("retention cleanup: failed to enumerate outbound attachments for scrub", "error", err)
+		}
+	}
+	if scrubbed, err := j.emailRepo.ScrubAttachmentsOlderThan(before); err != nil {
+		logger.Error("retention cleanup: failed to scrub outbound attachments", "error", err)
+	} else if scrubbed > 0 {
+		logger.Info("retention cleanup: scrubbed outbound attachments", "count", scrubbed, "older_than_days", attachmentRetention)
+	}
+
+	if j.inboundEmailRepo != nil {
+		if j.blobStore != nil {
+			if jsons, _, err := j.inboundEmailRepo.InboundBlobKeysOlderThan(before); err == nil {
+				j.deleteInboundAttachmentBlobs(jsons)
+			} else {
+				logger.Error("retention cleanup: failed to enumerate inbound attachments for scrub", "error", err)
+			}
+		}
+		if scrubbed, err := j.inboundEmailRepo.ScrubAttachmentsOlderThan(before); err != nil {
+			logger.Error("retention cleanup: failed to scrub inbound attachments", "error", err)
+		} else if scrubbed > 0 {
+			logger.Info("retention cleanup: scrubbed inbound attachments", "count", scrubbed, "older_than_days", attachmentRetention)
+		}
+	}
+}
+
+// scrubBodies removes message bodies off records that outlive the body window,
+// keeping the row itself.
+func (j *RetentionCleanupJob) scrubBodies(bodyRetention int) {
+	if bodyRetention <= 0 {
+		return
+	}
+	before := time.Now().AddDate(0, 0, -bodyRetention)
+
+	if scrubbed, err := j.emailRepo.ScrubBodiesOlderThan(before); err != nil {
+		logger.Error("retention cleanup: failed to scrub outbound bodies", "error", err)
+	} else if scrubbed > 0 {
+		logger.Info("retention cleanup: scrubbed outbound bodies", "count", scrubbed, "older_than_days", bodyRetention)
+	}
+
+	if j.inboundEmailRepo != nil {
+		if scrubbed, err := j.inboundEmailRepo.ScrubBodiesOlderThan(before); err != nil {
+			logger.Error("retention cleanup: failed to scrub inbound bodies", "error", err)
+		} else if scrubbed > 0 {
+			logger.Info("retention cleanup: scrubbed inbound bodies", "count", scrubbed, "older_than_days", bodyRetention)
+		}
+	}
+}
+
+// scrubRawEml purges the inbound raw .eml payload, which holds both body and
+// attachments, at the shorter of the two content windows.
+func (j *RetentionCleanupJob) scrubRawEml(bodyRetention, attachmentRetention int) {
+	rawRetention := minDays(bodyRetention, attachmentRetention)
+	if rawRetention <= 0 || j.inboundEmailRepo == nil {
+		return
+	}
+	before := time.Now().AddDate(0, 0, -rawRetention)
+
+	if j.blobStore != nil {
+		if _, rawKeys, err := j.inboundEmailRepo.InboundBlobKeysOlderThan(before); err == nil {
+			j.deleteRawKeys(rawKeys)
+		} else {
+			logger.Error("retention cleanup: failed to enumerate inbound raw blobs for scrub", "error", err)
+		}
+	}
+	if scrubbed, err := j.inboundEmailRepo.ScrubRawOlderThan(before); err != nil {
+		logger.Error("retention cleanup: failed to scrub inbound raw messages", "error", err)
+	} else if scrubbed > 0 {
+		logger.Info("retention cleanup: scrubbed inbound raw messages", "count", scrubbed, "older_than_days", rawRetention)
+	}
+}
+
 func (j *RetentionCleanupJob) cleanupMessages() {
 	if j.messageRepo == nil {
 		return
@@ -718,10 +755,10 @@ func (j *RetentionCleanupJob) auditMailBlobGC(stats mailstore.RetentionStats) {
 		return
 	}
 	metadata := map[string]any{
-		"mailboxes_scanned":   stats.MailboxesScanned,
-		"purged_messages":     stats.PurgedMessages,
-		"purged_bytes":        stats.PurgedBytes,
-		"blob_refs_reclaimed": stats.BlobRefsReclaimed,
+		"mailboxes_scanned":    stats.MailboxesScanned,
+		"purged_messages":      stats.PurgedMessages,
+		"purged_bytes":         stats.PurgedBytes,
+		"blob_refs_reclaimed":  stats.BlobRefsReclaimed,
 		"reclaimed_blob_bytes": stats.ReclaimedBlobBytes,
 	}
 	blobBytesSummary := "unavailable"
@@ -762,8 +799,8 @@ func (j *RetentionCleanupJob) auditMailBlobGC(stats mailstore.RetentionStats) {
 		Type:     "mail_blob_gc",
 		Message: fmt.Sprintf("mail blob GC reclaimed %d refs (%d bytes); purged %d messages (%d bytes); store holds %s",
 			stats.BlobRefsReclaimed, stats.ReclaimedBlobBytes, stats.PurgedMessages, stats.PurgedBytes, blobBytesSummary),
-		Metadata: string(raw),
-		Outcome:  "success",
+		Metadata:   string(raw),
+		Outcome:    "success",
 		TargetType: "mailstore",
 		TargetID:   "blob-gc",
 	}); err != nil {

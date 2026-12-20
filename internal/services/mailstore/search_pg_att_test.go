@@ -58,8 +58,8 @@ func buildMIMEWithAttachments(subject, body string, atts ...mimeAttachment) []by
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
-		b.WriteString(fmt.Sprintf("--BOUND\r\nContent-Type: %s; name=\"%s\"\r\n", ct, name))
-		b.WriteString(fmt.Sprintf("Content-Disposition: attachment; filename=\"%s\"\r\n", name))
+		fmt.Fprintf(&b, "--BOUND\r\nContent-Type: %s; name=\"%s\"\r\n", ct, name)
+		fmt.Fprintf(&b, "Content-Disposition: attachment; filename=\"%s\"\r\n", name)
 		b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
 		b.WriteString(base64.StdEncoding.EncodeToString(a.Body) + "\r\n")
 	}

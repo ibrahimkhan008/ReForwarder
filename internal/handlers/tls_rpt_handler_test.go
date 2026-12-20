@@ -447,7 +447,7 @@ func TestMTASTSPolicyDocumentShape(t *testing.T) {
 	})
 
 	o := okapi.NewTestServer(t)
-	o.Okapi.Get("/.well-known/mta-sts.txt", h.Get)
+	o.Get("/.well-known/mta-sts.txt", h.Get)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/.well-known/mta-sts.txt", nil)
 	req.Host = "mta-sts.example.com"
@@ -493,7 +493,7 @@ func TestMTASTSPolicyRefusesWhenNotOptedIn(t *testing.T) {
 		return []*net.MX{{Host: "mx1.example.com.", Pref: 10}}, nil
 	})
 	o := okapi.NewTestServer(t)
-	o.Okapi.Get("/.well-known/mta-sts.txt", h.Get)
+	o.Get("/.well-known/mta-sts.txt", h.Get)
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "https://mta-sts.example.com/.well-known/mta-sts.txt", nil)
@@ -515,7 +515,7 @@ func TestMTASTSPolicyRefusesForeignHostAndMissingDomain(t *testing.T) {
 		return []*net.MX{{Host: "mx1.example.com.", Pref: 10}}, nil
 	})
 	o := okapi.NewTestServer(t)
-	o.Okapi.Get("/.well-known/mta-sts.txt", h.Get)
+	o.Get("/.well-known/mta-sts.txt", h.Get)
 
 	// The dashboard origin never serves a tenant policy.
 	rec := httptest.NewRecorder()
@@ -560,7 +560,7 @@ func TestMTASTSPolicyRefusesWithoutResolvableMX(t *testing.T) {
 		return nil, errors.New("no MX") // DNS failure → never a broken document
 	})
 	o := okapi.NewTestServer(t)
-	o.Okapi.Get("/.well-known/mta-sts.txt", h.Get)
+	o.Get("/.well-known/mta-sts.txt", h.Get)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "https://mta-sts.example.com/.well-known/mta-sts.txt", nil)
 	req.Host = "mta-sts.example.com"

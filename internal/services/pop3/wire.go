@@ -178,7 +178,6 @@ func firstBodyLines(body []byte, maxLines int) []byte {
 			if count+1 >= maxLines {
 				return body[pos:]
 			}
-			count++
 			break
 		}
 		count++

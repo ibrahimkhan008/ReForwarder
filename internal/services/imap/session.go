@@ -47,6 +47,32 @@ const (
 	stateLoggedOut = "logged-out"
 )
 
+// IMAP protocol tokens shared across the session command paths (RFC 9051
+// formal syntax); values are wire-exact.
+const (
+	protoIMAP         = "imap"
+	atomFetch         = "FETCH"
+	atomStore         = "STORE"
+	atomCopy          = "COPY"
+	atomMove          = "MOVE"
+	atomSearch        = "SEARCH"
+	atomUID           = "UID"
+	atomFlags         = "FLAGS"
+	atomEnvelope      = "ENVELOPE"
+	atomBody          = "BODY"
+	atomBodyStructure = "BODYSTRUCTURE"
+	atomInternalDate  = "INTERNALDATE"
+	atomRFC822Size    = "RFC822.SIZE"
+	headerFieldsNot   = "HEADER.FIELDS.NOT"
+	atomSeen          = "SEEN"
+	atomAnswered      = "ANSWERED"
+	atomFlagged       = "FLAGGED"
+	atomDeleted       = "DELETED"
+	atomDraft         = "DRAFT"
+	atomRecent        = "RECENT"
+	atomNIL           = "NIL"
+)
+
 // errSessionClosed signals dispatch that the connection is finished.
 var errSessionClosed = errors.New("imap: session closed")
 
@@ -107,14 +133,6 @@ func (v *folderView) seqOf(uid uint32) int {
 	return 0
 }
 
-// uidOf returns the UID at 1-based seq (0 when out of range).
-func (v *folderView) uidOf(seq int) uint32 {
-	if seq < 1 || seq > len(v.uids) {
-		return 0
-	}
-	return v.uids[seq-1]
-}
-
 func newSession(srv *Server, c net.Conn, remote string) *session {
 	st := &session{
 		srv:    srv,
@@ -129,7 +147,7 @@ func newSession(srv *Server, c net.Conn, remote string) *session {
 	if la, err := net.ResolveTCPAddr("tcp", c.LocalAddr().String()); err == nil && la.Port != 0 {
 		port = la.Port
 	}
-	st.guard = security.NewSessionGuard(srv.secEng, st.ip, port, "imap")
+	st.guard = security.NewSessionGuard(srv.secEng, st.ip, port, protoIMAP)
 	st.limiter = newCmdLimiter(srv.cfg.CommandRateLimit, srv.cfg.CommandRateWindowSecs)
 	return st
 }
@@ -277,7 +295,7 @@ func (st *session) dispatch(cmd *commandTokens) error {
 		st.tagged(cmd.Tag, "OK", "CAPABILITY completed")
 		return nil
 	case "NOOP":
-		st.applyNotifications(false)
+		st.applyNotifications()
 		st.tagged(cmd.Tag, "OK", "NOOP completed")
 		return nil
 	case "CHECK":
@@ -285,7 +303,7 @@ func (st *session) dispatch(cmd *commandTokens) error {
 			st.stateRefusal(cmd)
 			return nil
 		}
-		st.applyNotifications(false)
+		st.applyNotifications()
 		st.tagged(cmd.Tag, "OK", "CHECK completed")
 		return nil
 	case "LOGOUT":
@@ -325,17 +343,17 @@ func (st *session) dispatch(cmd *commandTokens) error {
 		return st.cmdExpunge(cmd)
 	case "CLOSE":
 		return st.cmdClose(cmd)
-	case "FETCH":
+	case atomFetch:
 		return st.cmdFetch(cmd, false)
-	case "STORE":
+	case atomStore:
 		return st.cmdStore(cmd, false)
-	case "COPY":
+	case atomCopy:
 		return st.cmdCopyMove(cmd, false, false)
-	case "MOVE":
+	case atomMove:
 		return st.cmdCopyMove(cmd, false, true)
-	case "SEARCH":
+	case atomSearch:
 		return st.cmdSearch(cmd, false)
-	case "UID":
+	case atomUID:
 		return st.cmdUID(cmd)
 	}
 	// Unknown command: protocol-level error, regardless of state.
@@ -358,25 +376,25 @@ func (st *session) cmdUID(cmd *commandTokens) error {
 	sub := strings.ToUpper(cmd.Args[0].Val)
 	rest := &commandTokens{Tag: cmd.Tag, Verb: "UID " + sub, Args: cmd.Args[1:]}
 	switch sub {
-	case "FETCH", "STORE", "COPY", "MOVE", "SEARCH":
-		if sub != "SEARCH" && st.state != stateSelected {
+	case atomFetch, atomStore, atomCopy, atomMove, atomSearch:
+		if sub != atomSearch && st.state != stateSelected {
 			st.stateRefusal(cmd)
 			return nil
 		}
-		if sub == "SEARCH" && st.state != stateSelected {
+		if sub == atomSearch && st.state != stateSelected {
 			st.stateRefusal(cmd)
 			return nil
 		}
 		switch sub {
-		case "FETCH":
+		case atomFetch:
 			return st.cmdFetch(rest, true)
-		case "STORE":
+		case atomStore:
 			return st.cmdStore(rest, true)
-		case "COPY":
+		case atomCopy:
 			return st.cmdCopyMove(rest, true, false)
-		case "MOVE":
+		case atomMove:
 			return st.cmdCopyMove(rest, true, true)
-		case "SEARCH":
+		case atomSearch:
 			return st.cmdSearch(rest, true)
 		}
 	case "EXPUNGE":
@@ -472,7 +490,7 @@ func (st *session) finishAuth(tag string, user *models.User, detail string) erro
 	st.user = user
 	st.ms = mailstore.NewMailSession(user.ID, user.Email)
 	st.state = stateAuth
-	st.srv.auditf(AuditAuthSuccess, user.ID, user.Email, st.remote, map[string]any{"protocol": "imap"})
+	st.srv.auditf(AuditAuthSuccess, user.ID, user.Email, st.remote, map[string]any{"protocol": protoIMAP})
 	st.tagged(tag, "OK", "[CAPABILITY "+st.capabilityString()+"] "+detail)
 	return nil
 }
@@ -480,14 +498,14 @@ func (st *session) finishAuth(tag string, user *models.User, detail string) erro
 // authFailed records the failure with the security engine and audit substrate.
 func (st *session) authFailed(tag, login string) {
 	st.guard.RecordAuthFailure(login)
-	st.srv.auditf(AuditAuthFailure, 0, login, st.remote, map[string]any{"protocol": "imap"})
+	st.srv.auditf(AuditAuthFailure, 0, login, st.remote, map[string]any{"protocol": protoIMAP})
 	st.tagged(tag, "NO", "[AUTHENTICATIONFAILED] Invalid credentials")
 }
 
 // resolveMailbox finds the mailbox the session operates on: the hosted
 // mailbox named by the authenticated user's email, falling back to the
 // user's single mailbox. Cached per session.
-func (st *session) resolveMailbox(ctx context.Context) (*models.Mailbox, error) {
+func (st *session) resolveMailbox() (*models.Mailbox, error) {
 	if st.mailboxID != 0 {
 		return st.srv.store.GetMailbox(st.mailboxID, st.user.ID, 0)
 	}
@@ -552,13 +570,14 @@ func (st *session) refreshView(ctx context.Context) error {
 
 // applyNotifications drains pending folder-change events into untagged
 // responses. RFC 9051: EXPUNGE responses must not be sent while a FETCH is
-// streaming (duringFetch suppresses them; EXISTS/FLAGS remain allowed).
-func (st *session) applyNotifications(duringFetch bool) {
+// streaming; every drain point runs outside a FETCH stream, so expunges are
+// announced whenever the view shrinks (EXISTS/FLAGS remain unconditional).
+func (st *session) applyNotifications() {
 	if st.notifs == nil {
 		return
 	}
 	var events []mailstore.ChangeEvent
-	drain:
+drain:
 	for {
 		select {
 		case ev, ok := <-st.notifs:
@@ -595,7 +614,7 @@ func (st *session) applyNotifications(duringFetch bool) {
 	// Expunges: UIDs present in the old view, absent now — announced
 	// newest-first (RFC 9051 §7.5.1: each successive EXPUNGE number
 	// decreases, so every announced seq stays valid in the shrinking view).
-	if !duringFetch && len(old) > 0 {
+	if len(old) > 0 {
 		for i := len(old) - 1; i >= 0; i-- {
 			if !newSet[old[i]] {
 				st.untagged(fmt.Sprintf("%d EXPUNGE", i+1))
@@ -672,17 +691,17 @@ func parseFlagList(atoms []string) uint32 {
 	var set uint32
 	for _, a := range atoms {
 		switch strings.ToUpper(strings.TrimPrefix(a, "\\")) {
-		case "SEEN":
+		case atomSeen:
 			set |= models.FlagSeen
-		case "ANSWERED":
+		case atomAnswered:
 			set |= models.FlagAnswered
-		case "FLAGGED":
+		case atomFlagged:
 			set |= models.FlagFlagged
-		case "DRAFT":
+		case atomDraft:
 			set |= models.FlagDraft
-		case "DELETED":
+		case atomDeleted:
 			set |= models.FlagDeleted
-		case "RECENT":
+		case atomRecent:
 			// \Recent is server-managed (mailstore semantics); client stores
 			// of \Recent are ignored per RFC 9051 §2.3.2.
 		}

@@ -34,9 +34,9 @@ import "time"
 //     family is revoked (standard reuse detection), so a stolen token chain
 //     dies with the first replay.
 type RefreshToken struct {
-	ID       uint   `json:"id" gorm:"primaryKey"`
-	UserID   uint   `json:"user_id" gorm:"index;not null"`
-	FamilyID uint   `json:"family_id" gorm:"index;not null"`
+	ID        uint   `json:"id" gorm:"primaryKey"`
+	UserID    uint   `json:"user_id" gorm:"index;not null"`
+	FamilyID  uint   `json:"family_id" gorm:"index;not null"`
 	TokenHash string `json:"-" gorm:"uniqueIndex;not null"`
 	// RotatedFrom is the ID of the predecessor token, 0 for the family root.
 	RotatedFrom uint `json:"rotated_from" gorm:"default:0;not null"`

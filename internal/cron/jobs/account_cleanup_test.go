@@ -20,8 +20,8 @@
 package jobs
 
 import (
-	"database/sql"
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"errors"
 	"fmt"
@@ -64,9 +64,9 @@ var acColumns = []string{
 var acUserRowCols = []string{"id", "name", "email", "password_hash", "scheduled_deletion_at"}
 
 type acState struct {
-	mu        sync.Mutex
-	tables    map[string][]map[string]driver.Value
-	seq       int64
+	mu     sync.Mutex
+	tables map[string][]map[string]driver.Value
+	seq    int64
 	// failDeleteOn injects an error: table -> user_id -> error, fired when a
 	// DELETE statement whose WHERE binds that user_id touches that table.
 	failDeleteOn map[string]map[int64]error
@@ -79,8 +79,6 @@ func newACState() *acState {
 		failDeleteOn: map[string]map[int64]error{},
 	}
 }
-
-func (s *acState) colVal(row map[string]driver.Value, col string) driver.Value { return row[col] }
 
 func (s *acState) seed(table string, vals map[string]any) int64 {
 	s.mu.Lock()
@@ -581,13 +579,13 @@ func TestAccountCleanupGDPRDataSweep(t *testing.T) {
 		desc  string
 	}{
 		{"tracking_events", "campaign_message_id", campaignMessage, 0, "tracking events on victim's messages"},
-		{"tracked_links", "campaign_id", int64(campaign), 0, "tracked links on victim's campaign"},
-		{"subscriber_list_members", "list_id", int64(list), 0, "list members on victim's list"},
-		{"subscriber_list_unsubscribes", "list_id", int64(list), 0, "unsubscribes on victim's list"},
-		{"template_versions", "template_id", int64(tpl), 0, "versions of victim's template"},
-		{"template_localizations", "version_id", int64(version), 0, "localizations of victim's version"},
-		{"contact_list_members", "list_id", int64(clist), 0, "contact members of victim's list"},
-		{"webhook_deliveries", "webhook_id", int64(webhook), 0, "deliveries of victim's webhook"},
+		{"tracked_links", "campaign_id", campaign, 0, "tracked links on victim's campaign"},
+		{"subscriber_list_members", "list_id", list, 0, "list members on victim's list"},
+		{"subscriber_list_unsubscribes", "list_id", list, 0, "unsubscribes on victim's list"},
+		{"template_versions", "template_id", tpl, 0, "versions of victim's template"},
+		{"template_localizations", "version_id", version, 0, "localizations of victim's version"},
+		{"contact_list_members", "list_id", clist, 0, "contact members of victim's list"},
+		{"webhook_deliveries", "webhook_id", webhook, 0, "deliveries of victim's webhook"},
 		{"tracking_events", "campaign_message_id", 777, 1, "other chain's tracking events preserved"},
 	} {
 		if got := s.count(tc.table, tc.col, tc.id); got != tc.want {
@@ -615,10 +613,10 @@ func TestAccountCleanupGDPRDataSweep(t *testing.T) {
 	if got := s.count("workspaces", "owner_id", int64(victim)); got != 0 {
 		t.Errorf("workspaces: owned by victim = %d, want 0", got)
 	}
-	if got := s.count("workspace_members", "workspace_id", int64(ws)); got != 0 {
+	if got := s.count("workspace_members", "workspace_id", ws); got != 0 {
 		t.Errorf("workspace_members: victim's workspace = %d, want 0", got)
 	}
-	if got := s.count("workspace_invitations", "workspace_id", int64(ws)); got != 0 {
+	if got := s.count("workspace_invitations", "workspace_id", ws); got != 0 {
 		t.Errorf("workspace_invitations: victim's workspace = %d, want 0", got)
 	}
 }

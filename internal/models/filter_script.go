@@ -33,7 +33,7 @@ type FilterScript struct {
 	// own mailbox; the mail surface's scoping posture).
 	UserID uint `json:"user_id" gorm:"not null;index"`
 	// MailboxID is the mailbox the script files into (the owner's mailbox).
-	MailboxID uint `json:"mailbox_id" gorm:"not null;index"`
+	MailboxID uint   `json:"mailbox_id" gorm:"not null;index"`
 	Name      string `json:"name" gorm:"size:255;not null"`
 	// Priority orders evaluation (lower evaluated first; first match wins).
 	Priority int  `json:"priority" gorm:"not null;default:100"`

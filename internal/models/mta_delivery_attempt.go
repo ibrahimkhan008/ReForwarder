@@ -58,12 +58,12 @@ const (
 // delivery (ADR-001 §5, SF-13/56/52 substrate). Attempts are append-only:
 // every dial to every MX host writes exactly one row, successful or not.
 type MTADeliveryAttempt struct {
-	ID           uint      `json:"id" gorm:"primaryKey"`
-	WorkspaceID  *uint     `json:"workspace_id,omitempty" gorm:"index"`
-	EmailID      uint      `json:"email_id" gorm:"not null;index:idx_mta_delivery_attempts_email_attempt,priority:1"`
-	Attempt      int       `json:"attempt" gorm:"not null;default:0;index:idx_mta_delivery_attempts_email_attempt,priority:2"`
-	MXHost       string    `json:"mx_host" gorm:"size:255"`
-	IP           string    `json:"ip" gorm:"size:64"`
+	ID          uint   `json:"id" gorm:"primaryKey"`
+	WorkspaceID *uint  `json:"workspace_id,omitempty" gorm:"index"`
+	EmailID     uint   `json:"email_id" gorm:"not null;index:idx_mta_delivery_attempts_email_attempt,priority:1"`
+	Attempt     int    `json:"attempt" gorm:"not null;default:0;index:idx_mta_delivery_attempts_email_attempt,priority:2"`
+	MXHost      string `json:"mx_host" gorm:"size:255"`
+	IP          string `json:"ip" gorm:"size:64"`
 	// SourceIP is the outbound source address this attempt was made from —
 	// the pool member selected for the delivery (OB-6 W3, ADR-007 decision
 	// 7) or the domain's static bind IP. Blank for relay-era rows and older

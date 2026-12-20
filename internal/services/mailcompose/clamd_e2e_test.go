@@ -147,8 +147,8 @@ func TestUploadAttachmentAgainstRealClamdClient(t *testing.T) {
 	if got := fake.scanCount(); got != 1 {
 		t.Errorf("clamd scans = %d, want 1", got)
 	}
-	if staging.count(7) != 0 {
-		t.Errorf("infected upload staged rows: %d", staging.count(7))
+	if staging.count() != 0 {
+		t.Errorf("infected upload staged rows: %d", staging.count())
 	}
 
 	// Clean verdict: "stream: OK".

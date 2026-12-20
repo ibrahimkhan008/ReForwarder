@@ -25,8 +25,8 @@ import (
 	"strings"
 
 	"github.com/goposta/posta/internal/models"
-	"github.com/goposta/posta/internal/services/mailstore"
 	"github.com/goposta/posta/internal/services/filterengine"
+	"github.com/goposta/posta/internal/services/mailstore"
 	"github.com/goposta/posta/internal/storage/repositories"
 	"github.com/jkaninda/okapi"
 	"gorm.io/gorm"
@@ -57,22 +57,22 @@ type FilterScriptListRequest struct {
 
 type FilterScriptCreateRequest struct {
 	Body struct {
-		Mailbox    uint                 `json:"mailbox" required:"true" doc:"Mailbox ID; the session user's own"`
-		Name       string               `json:"name" required:"true" minLength:"1" maxLength:"255"`
-		Priority   int                  `json:"priority" doc:"Evaluation order (lower first); first match wins"`
-		Enabled    *bool                `json:"enabled" doc:"Defaults to true"`
-		Conditions []models.FilterRule  `json:"conditions" doc:"Envelope-fact rules (subject/from/text_body/html_body/recipients/message_size)"`
+		Mailbox    uint                        `json:"mailbox" required:"true" doc:"Mailbox ID; the session user's own"`
+		Name       string                      `json:"name" required:"true" minLength:"1" maxLength:"255"`
+		Priority   int                         `json:"priority" doc:"Evaluation order (lower first); first match wins"`
+		Enabled    *bool                       `json:"enabled" doc:"Defaults to true"`
+		Conditions []models.FilterRule         `json:"conditions" doc:"Envelope-fact rules (subject/from/text_body/html_body/recipients/message_size)"`
 		Actions    []filterengine.ScriptAction `json:"actions" required:"true" doc:"The ordered operations (fileinto/redirect/discard/keep)"`
 	} `json:"body"`
 }
 
 type FilterScriptPatchRequest struct {
-	ID  int `param:"id"`
+	ID   int `param:"id"`
 	Body struct {
-		Name       *string              `json:"name" maxLength:"255"`
-		Priority   *int                 `json:"priority"`
-		Enabled    *bool                `json:"enabled"`
-		Conditions *[]models.FilterRule `json:"conditions"`
+		Name       *string                      `json:"name" maxLength:"255"`
+		Priority   *int                         `json:"priority"`
+		Enabled    *bool                        `json:"enabled"`
+		Conditions *[]models.FilterRule         `json:"conditions"`
 		Actions    *[]filterengine.ScriptAction `json:"actions"`
 	} `json:"body"`
 }

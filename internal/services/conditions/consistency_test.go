@@ -260,7 +260,7 @@ func TestANDCombinationAcrossSQLCurrencies(t *testing.T) {
 		t.Fatalf("FilterRule WhereSQL: %v", err)
 	}
 	s, vars := sqlOf(t, q)
-	if !(strings.Contains(s, "email =") && strings.Contains(s, "status =")) || len(vars) != 2 {
+	if (!strings.Contains(s, "email =") || !strings.Contains(s, "status =")) || len(vars) != 2 {
 		t.Fatalf("FilterRule AND combination drifted: %s / %v", s, vars)
 	}
 
@@ -275,7 +275,7 @@ func TestANDCombinationAcrossSQLCurrencies(t *testing.T) {
 		t.Fatalf("Segment WhereSQL: %v", err)
 	}
 	s2, vars2 := sqlOf(t, q2)
-	if !(strings.Contains(s2, "email =") && strings.Contains(s2, "status =")) || len(vars2) != 2 {
+	if (!strings.Contains(s2, "email =") || !strings.Contains(s2, "status =")) || len(vars2) != 2 {
 		t.Fatalf("Segment AND combination drifted: %s / %v", s2, vars2)
 	}
 }

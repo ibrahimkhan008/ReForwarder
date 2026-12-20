@@ -66,14 +66,14 @@ func newRaState() *raState {
 	return &raState{seq: 100, table: map[string][]map[string]driver.Value{}}
 }
 
-func (s *raState) addDomain(id uint, userID uint, wsID *uint, name string, verified bool) {
+func (s *raState) addDomain(id uint, userID uint, wsID *uint, name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	row := map[string]driver.Value{
 		"id":                 int64(id),
 		"user_id":            int64(userID),
 		"domain":             name,
-		"ownership_verified": verified,
+		"ownership_verified": true,
 		"created_at":         time.Now().UTC(),
 	}
 	if wsID != nil {
@@ -819,7 +819,7 @@ type raFixture struct {
 func raNewFixture(t *testing.T, routes ...models.InboundRoute) *raFixture {
 	t.Helper()
 	state := newRaState()
-	state.addDomain(1, 7, raWs(3), "routed.test", true)
+	state.addDomain(1, 7, raWs(3), "routed.test")
 	for _, r := range routes {
 		state.addRoute(r.ID, 1, 7, raWs(3), r.Pattern, r.Action, r.Priority, r.Enabled)
 	}
@@ -1230,8 +1230,8 @@ func TestIngestRawDeliverActionKeepsArchiveBehavior(t *testing.T) {
 // matches — routing resolves only through the recipient's own verified domain.
 func TestIngestWorkspaceIsolation(t *testing.T) {
 	state := newRaState()
-	state.addDomain(1, 7, raWs(3), "routed.test", true) // tenant A (ws 3)
-	state.addDomain(2, 8, raWs(4), "other.test", true)  // tenant B (ws 4)
+	state.addDomain(1, 7, raWs(3), "routed.test") // tenant A (ws 3)
+	state.addDomain(2, 8, raWs(4), "other.test")  // tenant B (ws 4)
 	// Tenant B's rule names tenant A's address shape — it must never match.
 	state.addRoute(5, 2, 8, raWs(4), "user@routed.test", models.InboundRouteActionForward, 1, true)
 
@@ -1351,7 +1351,7 @@ func TestRouteOwnsNotificationMatrix(t *testing.T) {
 // ordered by priority then id.
 func TestInboundRouteRepoListEnabledByDomainOrdersByPriority(t *testing.T) {
 	state := newRaState()
-	state.addDomain(1, 7, raWs(3), "routed.test", true)
+	state.addDomain(1, 7, raWs(3), "routed.test")
 	state.addRoute(5, 1, 7, raWs(3), "a@routed.test", models.InboundRouteActionDeliver, 20, true)
 	state.addRoute(2, 1, 7, raWs(3), "b@routed.test", models.InboundRouteActionDeliver, 5, true)
 	state.addRoute(3, 1, 7, raWs(3), "c@routed.test", models.InboundRouteActionDeliver, 1, false) // disabled

@@ -106,7 +106,7 @@ func (s *session) serve() {
 	s.writeLine(`OK "Posta ManageSieve ready"`)
 
 	for s.state != stateClosed {
-		s.conn.SetReadDeadline(s.readDeadline())
+		_ = s.conn.SetReadDeadline(s.readDeadline())
 		line, err := readCommandLine(s.reader)
 		if err != nil {
 			return // client vanished, idle timeout, or unusable input
@@ -155,7 +155,7 @@ func (s *session) close() {
 // ---- wire helpers ----
 
 func (s *session) writeLine(line string) {
-	s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	_ = s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 	_, _ = s.writer.WriteString(line)
 	_, _ = s.writer.WriteString("\r\n")
 	_ = s.writer.Flush()
@@ -164,7 +164,7 @@ func (s *session) writeLine(line string) {
 // writeScriptLiteral emits a script body as an RFC 5804 server literal:
 // `{n}` CRLF followed by n octets (GETSCRIPT's answer shape).
 func (s *session) writeScriptLiteral(body string) {
-	s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	_ = s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 	_, _ = fmt.Fprintf(s.writer, "{%d}\r\n", len(body))
 	_, _ = s.writer.WriteString(body)
 	_, _ = s.writer.WriteString("\r\n")
@@ -261,7 +261,7 @@ func (s *session) cmdStartTLS() {
 		return
 	}
 	s.ok("Begin TLS negotiation now")
-	s.conn.SetDeadline(time.Now().Add(tlsHandshakeTimeout))
+	_ = s.conn.SetDeadline(time.Now().Add(tlsHandshakeTimeout))
 	tlsConn := tls.Server(s.conn, s.srv.tlsConfig)
 	if err := tlsConn.Handshake(); err != nil {
 		s.no("TLS negotiation failed")
@@ -273,7 +273,7 @@ func (s *session) cmdStartTLS() {
 	s.reader = bufio.NewReaderSize(tlsConn, maxCommandLine)
 	s.writer = bufio.NewWriter(tlsConn)
 	s.tls = true
-	s.conn.SetDeadline(time.Time{})
+	_ = s.conn.SetDeadline(time.Time{})
 }
 
 // authAllowed reports whether credentials may be accepted on this connection
@@ -327,7 +327,7 @@ func (s *session) cmdAuthenticate(arg string) {
 	} else {
 		// Continuation: one base64 line, or "*" to cancel (RFC 5804 §2.2).
 		s.writeLine(`+ ""`)
-		s.conn.SetReadDeadline(s.readDeadline())
+		_ = s.conn.SetReadDeadline(s.readDeadline())
 		line, err := readCommandLine(s.reader)
 		if err != nil {
 			return
@@ -399,9 +399,7 @@ func (s *session) cmdAuthenticate(arg string) {
 func splitSieveWords(arg string) []string {
 	fields := strings.Fields(arg)
 	out := make([]string, 0, len(fields))
-	for _, f := range fields {
-		out = append(out, f)
-	}
+	out = append(out, fields...)
 	return out
 }
 

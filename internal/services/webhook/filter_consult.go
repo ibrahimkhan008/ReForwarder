@@ -72,7 +72,7 @@ func (d *Dispatcher) ConsultFilter(ctx context.Context, userID uint, workspaceID
 		return nil, fmt.Errorf("filter consult: find webhooks: %w", err)
 	}
 
-	var lastErr error = fmt.Errorf("filter consult: no webhook subscribed to %q", event)
+	var lastErr = fmt.Errorf("filter consult: no webhook subscribed to %q", event)
 	for _, wh := range webhooks {
 		if !matchesFilters(wh.Filters, fromAddr) {
 			continue

@@ -91,4 +91,3 @@ func TestDirectDeliveryEachAttemptGetsOwnHop(t *testing.T) {
 		t.Fatalf("second email's hop must carry its own queue id: %q", bodies[1])
 	}
 }
-

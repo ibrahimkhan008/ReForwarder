@@ -197,7 +197,7 @@ type mhPredicate struct {
 // mhParseWhere parses the WHERE subset the mailstore service emits for the
 // W1 REST surface (same subset as the mailstore package's fake, see
 // fakedb_test.go parseWhere).
-func mhParseWhere(s *mhState, where string, args []driver.NamedValue) ([]mhPredicate, error) {
+func mhParseWhere(where string, args []driver.NamedValue) ([]mhPredicate, error) {
 	var preds []mhPredicate
 	for _, part := range strings.Split(where, " and ") {
 		part = strings.TrimSpace(part)
@@ -688,7 +688,7 @@ func (c *mhConn) match(table, where string, args []driver.NamedValue) ([][]drive
 	if where == "" {
 		return c.matchAll(table)
 	}
-	preds, err := mhParseWhere(c.s, where, args)
+	preds, err := mhParseWhere(where, args)
 	if err != nil {
 		return nil, err
 	}
@@ -712,7 +712,7 @@ func (c *mhConn) matchAll(table string) ([][]driver.Value, error) {
 	return append([][]driver.Value(nil), c.s.tables[table].rows...), nil
 }
 
-func (c *mhConn) querySelect(table, lower string, args []driver.NamedValue) (driver.Rows, error) {
+func (c *mhConn) querySelect(_, lower string, args []driver.NamedValue) (driver.Rows, error) {
 	table, where, err := c.parseSelectTail(lower)
 	if err != nil {
 		return nil, err
@@ -769,7 +769,7 @@ func (c *mhConn) querySelect(table, lower string, args []driver.NamedValue) (dri
 	}
 	if i := strings.Index(lower, " limit "); i >= 0 {
 		tok := strings.Fields(lower[i+len(" limit "):])[0]
-		limit := -1
+		var limit int
 		if strings.HasPrefix(tok, "$") {
 			limit = int(mhArgInt(args, mhBindNum(tok)))
 		} else {
@@ -997,7 +997,7 @@ func (c *mhConn) execUpdate(lower string, args []driver.NamedValue) (driver.Resu
 			val driver.Value
 		}{idx, mhArg(args, mhBindNum(rhs))})
 	}
-	preds, err := mhParseWhere(s, strings.TrimSpace(lower[whereStart+len(" where "):]), args)
+	preds, err := mhParseWhere(strings.TrimSpace(lower[whereStart+len(" where "):]), args)
 	if err != nil {
 		return nil, err
 	}
@@ -1024,7 +1024,7 @@ func (c *mhConn) execUpdate(lower string, args []driver.NamedValue) (driver.Resu
 func (c *mhConn) execDelete(lower string, args []driver.NamedValue) (driver.Result, error) {
 	s := c.s
 	table := mhStripQual(strings.TrimSpace(lower[len("delete from "):strings.Index(lower, " where ")]))
-	preds, err := mhParseWhere(s, strings.TrimSpace(lower[strings.Index(lower, " where ")+len(" where "):]), args)
+	preds, err := mhParseWhere(strings.TrimSpace(lower[strings.Index(lower, " where ")+len(" where "):]), args)
 	if err != nil {
 		return nil, err
 	}

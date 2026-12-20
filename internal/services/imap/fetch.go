@@ -71,25 +71,25 @@ func parseFetchItems(toks []token, i int) ([]fetchItem, error) {
 	switch strings.ToUpper(atoms[0]) {
 	case "ALL":
 		return []fetchItem{
-			{Name: "FLAGS"}, {Name: "INTERNALDATE"}, {Name: "RFC822.SIZE"}, {Name: "ENVELOPE"},
+			{Name: atomFlags}, {Name: atomInternalDate}, {Name: atomRFC822Size}, {Name: atomEnvelope},
 		}, nil
 	case "FAST":
 		return []fetchItem{
-			{Name: "FLAGS"}, {Name: "INTERNALDATE"}, {Name: "RFC822.SIZE"},
+			{Name: atomFlags}, {Name: atomInternalDate}, {Name: atomRFC822Size},
 		}, nil
 	case "FULL":
 		return []fetchItem{
-			{Name: "FLAGS"}, {Name: "INTERNALDATE"}, {Name: "RFC822.SIZE"}, {Name: "ENVELOPE"}, {Name: "BODY", BodyStructure: true},
+			{Name: atomFlags}, {Name: atomInternalDate}, {Name: atomRFC822Size}, {Name: atomEnvelope}, {Name: atomBody, BodyStructure: true},
 		}, nil
 	}
 	for _, a := range atoms {
 		upper := strings.ToUpper(a)
 		switch {
-		case upper == "FLAGS" || upper == "UID" || upper == "INTERNALDATE" ||
-			upper == "RFC822.SIZE" || upper == "ENVELOPE" || upper == "BODYSTRUCTURE":
+		case upper == atomFlags || upper == atomUID || upper == atomInternalDate ||
+			upper == atomRFC822Size || upper == atomEnvelope || upper == atomBodyStructure:
 			items = append(items, fetchItem{Name: upper})
-		case upper == "BODY":
-			items = append(items, fetchItem{Name: "BODY", BodyStructure: true})
+		case upper == atomBody:
+			items = append(items, fetchItem{Name: atomBody, BodyStructure: true})
 		case upper == "RFC822":
 			items = append(items, fetchItem{Name: "RFC822", Section: &mailstore.BodySection{}})
 		case upper == "RFC822.HEADER":
@@ -131,10 +131,10 @@ func parseBodySection(atom string, peek bool) (*mailstore.BodySection, error) {
 	partial := atom[closeIdx+1:]
 	upperSpec := strings.ToUpper(spec)
 	switch {
-	case upperSpec == "HEADER.FIELDS.NOT" || strings.HasPrefix(upperSpec, "HEADER.FIELDS.NOT "):
+	case upperSpec == headerFieldsNot || strings.HasPrefix(upperSpec, "HEADER.FIELDS.NOT "):
 		sec.Not = true
-		sec.Spec = "HEADER.FIELDS.NOT"
-		fields, perr := parseFieldList(spec[len("HEADER.FIELDS.NOT"):])
+		sec.Spec = headerFieldsNot
+		fields, perr := parseFieldList(spec[len(headerFieldsNot):])
 		if perr != nil {
 			return nil, perr
 		}
@@ -199,7 +199,7 @@ func responseName(sec *mailstore.BodySection) string {
 	spec := sec.Spec
 	if len(sec.Fields) > 0 {
 		fields := strings.Join(sec.Fields, " ")
-		if sec.Not || sec.Spec == "HEADER.FIELDS.NOT" {
+		if sec.Not || sec.Spec == headerFieldsNot {
 			spec = "HEADER.FIELDS.NOT (" + fields + ")"
 		} else {
 			spec = "HEADER.FIELDS (" + fields + ")"
@@ -233,13 +233,13 @@ func (st *session) cmdFetch(cmd *commandTokens, uidMode bool) error {
 		// even when the client did not request it.
 		hasUID := false
 		for _, it := range items {
-			if it.Name == "UID" {
+			if it.Name == atomUID {
 				hasUID = true
 				break
 			}
 		}
 		if !hasUID {
-			items = append([]fetchItem{{Name: "UID"}}, items...)
+			items = append([]fetchItem{{Name: atomUID}}, items...)
 		}
 	}
 	set, err := mailstore.ParseSeqSet(setStr)
@@ -267,10 +267,10 @@ func (st *session) cmdFetch(cmd *commandTokens, uidMode bool) error {
 	needsStructure := false
 	needsEnvelope := false
 	for _, it := range items {
-		if it.BodyStructure || it.Name == "BODYSTRUCTURE" {
+		if it.BodyStructure || it.Name == atomBodyStructure {
 			needsStructure = true
 		}
-		if it.Name == "ENVELOPE" {
+		if it.Name == atomEnvelope {
 			needsEnvelope = true
 		}
 	}
@@ -355,7 +355,7 @@ func (st *session) cmdFetch(cmd *commandTokens, uidMode bool) error {
 			continue
 		}
 		var b strings.Builder
-		b.WriteString(fmt.Sprintf("* %d FETCH (", t.seq))
+		fmt.Fprintf(&b, "* %d FETCH (", t.seq)
 		first := true
 		emit := func(s string) {
 			if !first {
@@ -366,20 +366,20 @@ func (st *session) cmdFetch(cmd *commandTokens, uidMode bool) error {
 		}
 		for _, it := range items {
 			switch it.Name {
-			case "FLAGS":
+			case atomFlags:
 				emit("FLAGS (" + flagNames(m.Flags) + ")")
-			case "UID":
+			case atomUID:
 				emit(fmt.Sprintf("UID %d", t.uid))
-			case "INTERNALDATE":
+			case atomInternalDate:
 				emit(`INTERNALDATE ` + quoteString(internalDate(m.CreatedAt)))
-			case "RFC822.SIZE":
+			case atomRFC822Size:
 				emit(fmt.Sprintf("RFC822.SIZE %d", m.Size))
-			case "ENVELOPE":
+			case atomEnvelope:
 				env := envelopes[t.uid]
 				emit("ENVELOPE " + env.render())
-			case "BODY":
+			case atomBody:
 				emit("BODY " + renderBodyStructure(structures[t.uid], false))
-			case "BODYSTRUCTURE":
+			case atomBodyStructure:
 				emit("BODYSTRUCTURE " + renderBodyStructure(structures[t.uid], true))
 			default:
 				// Section items (BODY[...], RFC822, RFC822.HEADER, RFC822.TEXT).

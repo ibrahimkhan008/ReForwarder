@@ -47,7 +47,7 @@ func newFakeJob(name string, runFn func() error) *fakeJob {
 	return &fakeJob{name: name, runFn: runFn, ran: make(chan struct{}, 16)}
 }
 
-func (j *fakeJob) Name() string    { return j.name }
+func (j *fakeJob) Name() string     { return j.name }
 func (j *fakeJob) Schedule() string { return "0 3 * * *" }
 func (j *fakeJob) Run(ctx context.Context, client *asynq.Client) error {
 	j.mu.Lock()
@@ -91,10 +91,10 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 
 // recordingHistory is a RunHistoryRecorder over an in-memory slice.
 type recordingHistory struct {
-	mu    sync.Mutex
+	mu      sync.Mutex
 	entries []*models.CronRunHistory
-	errOn  int // the nth RecordCronRun call fails (0 = never)
-	calls  int
+	errOn   int // the nth RecordCronRun call fails (0 = never)
+	calls   int
 }
 
 func (r *recordingHistory) RecordCronRun(entry *models.CronRunHistory) error {

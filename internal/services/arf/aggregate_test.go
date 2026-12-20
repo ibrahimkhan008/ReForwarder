@@ -178,13 +178,11 @@ func (c *arfAggConn) ExecContext(ctx context.Context, query string, args []drive
 	return arfAggResult{}, nil
 }
 
-func arfAggFixture(t *testing.T, seed func(*arfAggState)) (*Aggregator, time.Time) {
+func arfAggFixture(t *testing.T, seed func(*arfAggState)) *Aggregator {
 	t.Helper()
-	start := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
 	state := newARFAggState()
 	seed(state)
-	agg := NewAggregator(arfAggGorm(t, state))
-	return agg, start
+	return NewAggregator(arfAggGorm(t, state))
 }
 
 // The failure families group per reported domain: DKIM failures under the
@@ -192,7 +190,7 @@ func arfAggFixture(t *testing.T, seed func(*arfAggState)) (*Aggregator, time.Tim
 // only.
 func TestAggregateGroupsFailuresPerDomainAndFamily(t *testing.T) {
 	start := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
-	agg, _ := arfAggFixture(t, func(s *arfAggState) {
+	agg := arfAggFixture(t, func(s *arfAggState) {
 		inWindow := start.Add(6 * time.Hour)
 		s.seed(map[string]any{
 			"created_at": inWindow, "inbound_id": int64(1), "client_ip": "192.0.2.10",
@@ -240,7 +238,7 @@ func TestAggregateGroupsFailuresPerDomainAndFamily(t *testing.T) {
 func TestAggregateSkipsUnaddressableRows(t *testing.T) {
 	var reasons []string
 	start := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
-	agg, _ := arfAggFixture(t, func(s *arfAggState) {
+	agg := arfAggFixture(t, func(s *arfAggState) {
 		inWindow := start.Add(2 * time.Hour)
 		s.seed(map[string]any{ // DKIM passed — no failure
 			"created_at": inWindow, "inbound_id": int64(1), "client_ip": "192.0.2.1",
@@ -280,7 +278,7 @@ func TestAggregateSkipsUnaddressableRows(t *testing.T) {
 // deployment never mails a domain unboundedly.
 func TestAggregateBoundsPerDomain(t *testing.T) {
 	start := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
-	agg, _ := arfAggFixture(t, func(s *arfAggState) {
+	agg := arfAggFixture(t, func(s *arfAggState) {
 		for i := 1; i <= 6; i++ {
 			s.seed(map[string]any{
 				"created_at": start.Add(time.Duration(i) * time.Minute), "inbound_id": int64(i),

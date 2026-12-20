@@ -342,7 +342,7 @@ func (h *AdminMailboxHandler) Usage(c *okapi.Context, req *AdminMailboxIDRequest
 	if err != nil {
 		return mailboxStoreError(c, err)
 	}
-	return ok(c, AdminMailboxUsageResponse(*report))
+	return ok(c, *report)
 }
 
 // rows maps mailstore rows onto the admin table shape, enriching each with

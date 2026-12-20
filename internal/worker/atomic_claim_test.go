@@ -104,15 +104,15 @@ func claimVal(v any) driver.Value {
 	}
 }
 
-// countSelects reports how many SELECTs touched a table (used to assert the
-// losing delivery never reached the send path).
-func (s *claimState) countSelects(table string) int {
+// countSelects reports how many SELECTs touched the smtp_servers table (used
+// to assert the losing delivery never reached the send path).
+func (s *claimState) countSelects() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := 0
 	for _, q := range s.calls {
 		lower := strings.Join(strings.Fields(strings.ToLower(q)), " ")
-		if strings.Contains(lower, "select") && strings.Contains(lower, `from "`+table+`"`) {
+		if strings.Contains(lower, "select") && strings.Contains(lower, `from "smtp_servers"`) {
 			n++
 		}
 	}
@@ -130,12 +130,12 @@ func (s *claimState) statusOf(table string, id int64) driver.Value {
 	return nil
 }
 
-func (s *claimState) intOf(table string, id int64, col string) int64 {
+func (s *claimState) intOf(id int64) int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, row := range s.tables[table] {
+	for _, row := range s.tables["emails"] {
 		if row.cols["id"] == id {
-			if v, ok := row.cols[col].(int64); ok {
+			if v, ok := row.cols["retry_count"].(int64); ok {
 				return v
 			}
 			return 0
@@ -144,12 +144,12 @@ func (s *claimState) intOf(table string, id int64, col string) int64 {
 	return 0
 }
 
-func (s *claimState) stringOf(table string, id int64, col string) string {
+func (s *claimState) stringOf(id int64) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, row := range s.tables[table] {
+	for _, row := range s.tables["emails"] {
 		if row.cols["id"] == id {
-			if v, ok := row.cols[col].(string); ok {
+			if v, ok := row.cols["error_message"].(string); ok {
 				return v
 			}
 		}
@@ -613,10 +613,10 @@ func TestClaimForRetryClaimsOnceAndIncrementsOnce(t *testing.T) {
 	if got := state.statusOf("emails", 21); got != string(models.EmailStatusQueued) {
 		t.Fatalf("status after retry claim = %v, want queued", got)
 	}
-	if got := state.intOf("emails", 21, "retry_count"); got != 3 {
+	if got := state.intOf(21); got != 3 {
 		t.Fatalf("retry_count after claim = %d, want 3", got)
 	}
-	if got := state.stringOf("emails", 21, "error_message"); got != "" {
+	if got := state.stringOf(21); got != "" {
 		t.Fatalf("error_message after claim = %q, want empty", got)
 	}
 
@@ -625,7 +625,7 @@ func TestClaimForRetryClaimsOnceAndIncrementsOnce(t *testing.T) {
 	if err != nil || won {
 		t.Fatalf("second retry claim = (%v, %v), want (false, nil)", won, err)
 	}
-	if got := state.intOf("emails", 21, "retry_count"); got != 3 {
+	if got := state.intOf(21); got != 3 {
 		t.Fatalf("retry_count after losing claim = %d, want 3", got)
 	}
 }
@@ -723,7 +723,7 @@ func TestEmailSendHandlerDuplicateDeliverySendsOnce(t *testing.T) {
 	if got := state.statusOf("emails", 41); got != string(models.EmailStatusFailed) {
 		t.Fatalf("status after first delivery = %v, want failed", got)
 	}
-	if n := state.countSelects("smtp_servers"); n != 1 {
+	if n := state.countSelects(); n != 1 {
 		t.Fatalf("smtp_servers selects after first delivery = %d, want 1", n)
 	}
 
@@ -732,7 +732,7 @@ func TestEmailSendHandlerDuplicateDeliverySendsOnce(t *testing.T) {
 	if err := handler.ProcessTask(context.Background(), payload); err != nil {
 		t.Fatalf("second ProcessTask must succeed: %v", err)
 	}
-	if n := state.countSelects("smtp_servers"); n != 1 {
+	if n := state.countSelects(); n != 1 {
 		t.Fatalf("smtp_servers selects after duplicate delivery = %d, want 1 (send path re-entered)", n)
 	}
 	if got := state.statusOf("emails", 41); got != string(models.EmailStatusFailed) {

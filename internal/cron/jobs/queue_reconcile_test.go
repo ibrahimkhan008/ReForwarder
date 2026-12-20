@@ -48,9 +48,9 @@ import (
 var qrcEmailsColumns = []string{"id", "uuid", "status", "updated_at", "sender", "recipients", "created_at"}
 
 var qrcTableColumns = map[string][]string{
-	"emails":                 qrcEmailsColumns,
-	"campaign_messages":      {"id", "email_id"},
-	"email_queue_schedules":  {"id", "email_id", "status", "next_retry_at", "attempt_index"},
+	"emails":                qrcEmailsColumns,
+	"campaign_messages":     {"id", "email_id"},
+	"email_queue_schedules": {"id", "email_id", "status", "next_retry_at", "attempt_index"},
 }
 
 type qrcState struct {

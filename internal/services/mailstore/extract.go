@@ -82,7 +82,6 @@ func extractAttachmentsText(atts []ParsedAttachment) string {
 				break
 			}
 			section = truncateRunes(section, remaining)
-			used += remaining
 			b.WriteString(section)
 			break
 		}

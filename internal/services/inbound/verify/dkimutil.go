@@ -70,7 +70,7 @@ func parseSigTags(s string) (sigTags, error) {
 			return nil, fmt.Errorf("empty tag name in %.32q", part)
 		}
 		for _, c := range name {
-			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' {
 				return nil, fmt.Errorf("invalid tag name %q", name)
 			}
 		}
@@ -315,6 +315,9 @@ func sigAlgoSupported(algo string) bool {
 	return algo == "rsa-sha256" || algo == "ed25519-sha256"
 }
 
+// keyAlgoRSA is the DKIM key-type default (RFC 6376 §3.6.1: k= defaults to rsa).
+const keyAlgoRSA = "rsa"
+
 // dkimKey is a parsed RFC 6376 §3.6.1 public-key record.
 type dkimKey struct {
 	algo   string // "rsa" | "ed25519"
@@ -366,10 +369,10 @@ func parseDKIMKey(rec string) (*dkimKey, error) {
 	}
 	key := &dkimKey{algo: tags.get("k"), raw: rec}
 	if key.algo == "" {
-		key.algo = "rsa"
+		key.algo = keyAlgoRSA
 	}
 	switch key.algo {
-	case "rsa":
+	case keyAlgoRSA:
 		pub, err := x509.ParsePKIXPublicKey(der)
 		if err != nil {
 			// RFC 6376 is inconsistent about RSAPublicKey vs
@@ -408,7 +411,7 @@ func parseDKIMKey(rec string) (*dkimKey, error) {
 func verifySig(algo string, key *dkimKey, digest, sig []byte) error {
 	switch algo {
 	case "rsa-sha256":
-		if key.algo != "rsa" {
+		if key.algo != keyAlgoRSA {
 			return fmt.Errorf("key algorithm %q does not match %s", key.algo, algo)
 		}
 		return rsa.VerifyPKCS1v15(key.rsa, crypto.SHA256, digest, sig)
@@ -432,7 +435,7 @@ func decodeSigB(v string) ([]byte, error) {
 
 // keyHashAllowed applies the key record's h= restriction (RFC 6376 §6.1.2
 // step 6): a nil list is unrestricted. Every accepted a= is sha256-based.
-func keyHashAllowed(key *dkimKey, algo string) bool {
+func keyHashAllowed(key *dkimKey) bool {
 	if key.hashes == nil {
 		return true
 	}

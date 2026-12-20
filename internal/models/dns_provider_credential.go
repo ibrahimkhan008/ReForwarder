@@ -40,13 +40,13 @@ const (
 // every query path can enforce the workspace boundary (ADR-008 decision 1).
 // One credential per domain — connecting again replaces the stored one.
 type DNSProviderCredential struct {
-	ID          uint   `json:"id" gorm:"primaryKey"`
-	UserID      uint   `json:"user_id" gorm:"index;not null"`
-	WorkspaceID *uint  `json:"workspace_id,omitempty" gorm:"index"`
+	ID          uint  `json:"id" gorm:"primaryKey"`
+	UserID      uint  `json:"user_id" gorm:"index;not null"`
+	WorkspaceID *uint `json:"workspace_id,omitempty" gorm:"index"`
 	// DomainID is unique: one provider connection per domain (reconnecting
 	// replaces the stored credential).
-	DomainID    uint   `json:"domain_id" gorm:"uniqueIndex;not null"`
-	Provider    string `json:"provider" gorm:"size:32;not null"`
+	DomainID uint   `json:"domain_id" gorm:"uniqueIndex;not null"`
+	Provider string `json:"provider" gorm:"size:32;not null"`
 	// Credential is the encrypted JSON envelope of the provider's secret
 	// material ({"token":...} for bearer providers, access/secret key pair for
 	// Route53). json:"-" so it can never be serialized to a response body.
@@ -67,10 +67,10 @@ type DNSProviderCredential struct {
 // domain and how its live DNS compares to what was expected (OB-6 drift
 // re-verification, ADR-007 decision 1 + GAP-08 residual). One row per domain.
 type DNSPublicationState struct {
-	ID       uint   `json:"id" gorm:"primaryKey"`
-	UserID   uint   `json:"user_id" gorm:"index;not null"`
+	ID          uint  `json:"id" gorm:"primaryKey"`
+	UserID      uint  `json:"user_id" gorm:"index;not null"`
 	WorkspaceID *uint `json:"workspace_id,omitempty" gorm:"index"`
-	DomainID uint   `json:"domain_id" gorm:"uniqueIndex;not null"`
+	DomainID    uint  `json:"domain_id" gorm:"uniqueIndex;not null"`
 	// PublishedRecords is the JSON array of DNS record specs the last
 	// successful publish applied (the drift baseline). Empty when nothing was
 	// ever published through the automation layer.

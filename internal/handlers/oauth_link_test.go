@@ -251,10 +251,10 @@ func olJWT(t *testing.T, userID uint) string {
 
 // olStartLink runs LinkProvider as userID and returns the state parameter
 // extracted from the answered authorize URL.
-func (h *olHarness) olStartLink(t *testing.T, userID uint, slug string) string {
+func (h *olHarness) olStartLink(t *testing.T, userID uint) string {
 	t.Helper()
 	rec := h.do(t, "POST", "/users/me/oauth/link", "", fmt.Sprint(userID),
-		fmt.Sprintf(`{"provider": %q}`, slug))
+		`{"provider": "custom"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("link provider = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -307,7 +307,7 @@ func TestOAuthLink_LinkLifecycleAndIsolation(t *testing.T) {
 	hh.setIdentity("ext-100", "alice@example.test")
 
 	// 1. Start the link flow as alice.
-	state := hh.olStartLink(t, olAliceID, "custom")
+	state := hh.olStartLink(t, olAliceID)
 
 	// The state must carry the link intent + the session user.
 	raw := hh.state.peek("oauth:state:" + state)
@@ -351,7 +351,7 @@ func TestOAuthLink_LinkLifecycleAndIsolation(t *testing.T) {
 
 	// 4. Isolation: bob re-links the SAME provider identity → refused.
 	hh.setIdentity("ext-100", "bob@example.test")
-	state2 := hh.olStartLink(t, olBobID, "custom")
+	state2 := hh.olStartLink(t, olBobID)
 	rec = hh.olRunLinkCallback(t, olJWT(t, olBobID), state2)
 	if rec.Code != http.StatusFound {
 		t.Fatalf("bob callback = %d", rec.Code)
@@ -375,7 +375,7 @@ func TestOAuthLink_LinkLifecycleAndIsolation(t *testing.T) {
 	// 5. Re-linking alice's own identity: the already_linked no-op, no
 	// duplicate row.
 	hh.setIdentity("ext-100", "alice@example.test")
-	state3 := hh.olStartLink(t, olAliceID, "custom")
+	state3 := hh.olStartLink(t, olAliceID)
 	rec = hh.olRunLinkCallback(t, olJWT(t, olAliceID), state3)
 	if !strings.Contains(rec.Header().Get("Location"), "oauth=already_linked") {
 		t.Fatalf("re-link Location = %q, want oauth=already_linked", rec.Header().Get("Location"))
@@ -385,14 +385,14 @@ func TestOAuthLink_LinkLifecycleAndIsolation(t *testing.T) {
 	}
 
 	// 6. Link without a session cookie → refused.
-	state4 := hh.olStartLink(t, olAliceID, "custom")
+	state4 := hh.olStartLink(t, olAliceID)
 	rec = hh.olRunLinkCallback(t, "", state4)
 	if !strings.Contains(rec.Header().Get("Location"), "oauth_error=link_requires_session") {
 		t.Fatalf("cookie-less callback Location = %q, want link_requires_session", rec.Header().Get("Location"))
 	}
 
 	// 7. Session/state disagreement (bob's cookie, alice's state) → refused.
-	state5 := hh.olStartLink(t, olAliceID, "custom")
+	state5 := hh.olStartLink(t, olAliceID)
 	rec = hh.olRunLinkCallback(t, olJWT(t, olBobID), state5)
 	if !strings.Contains(rec.Header().Get("Location"), "oauth_error=link_requires_session") {
 		t.Fatalf("mismatched-session callback Location = %q, want link_requires_session", rec.Header().Get("Location"))

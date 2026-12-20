@@ -35,8 +35,8 @@ const (
 // (ADR-008 §1: every table carries workspace_id or resolves through a strict
 // parent chain — here the column is carried directly).
 const (
-	PoolScopeShared     = "shared"
-	PoolScopeWorkspace  = "workspace"
+	PoolScopeShared    = "shared"
+	PoolScopeWorkspace = "workspace"
 )
 
 // IPPool is a named set of outbound source IPs a sending domain may rotate
@@ -46,11 +46,11 @@ type IPPool struct {
 	ID uint `json:"id" gorm:"primaryKey"`
 	// WorkspaceID nil = deployment-wide pool (admin-managed, usable by every
 	// workspace); non-nil = the workspace's private pool.
-	WorkspaceID *uint   `json:"workspace_id,omitempty" gorm:"index"`
-	UserID      uint    `json:"user_id" gorm:"default:0"` // owning user when workspace-scoped; 0 for deployment pools
-	Name        string  `json:"name" gorm:"size:120;not null"`
-	Description string  `json:"description" gorm:"size:500"`
-	Strategy    string  `json:"strategy" gorm:"size:24;not null;default:'round_robin'"`
+	WorkspaceID *uint     `json:"workspace_id,omitempty" gorm:"index"`
+	UserID      uint      `json:"user_id" gorm:"default:0"` // owning user when workspace-scoped; 0 for deployment pools
+	Name        string    `json:"name" gorm:"size:120;not null"`
+	Description string    `json:"description" gorm:"size:500"`
+	Strategy    string    `json:"strategy" gorm:"size:24;not null;default:'round_robin'"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -115,7 +115,7 @@ func (IPWarmupSchedule) TableName() string { return "ip_warmup_schedules" }
 //
 //   - IP set: transport outcomes of that source IP against that recipient
 //     domain that day, from mta_delivery_attempts.
-//   - IP '' (the domain-wide row): recipient-side events (sent/bounced/
+//   - IP ” (the domain-wide row): recipient-side events (sent/bounced/
 //     complained) for the domain that day, from email_events. Rates that
 //     need both sides are computed by joining on (domain, day).
 //

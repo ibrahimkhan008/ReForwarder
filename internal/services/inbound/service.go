@@ -497,8 +497,8 @@ func (s *Service) IngestRaw(ctx context.Context, raw []byte, envelopeFrom string
 	// system address — the dedicated allowlist resolves it to the tenant
 	// domain, and the report stores durably without routing-rule evaluation
 	// (no route can exist for tlsrpt@; that is the point of the allowlist).
-	if d, rptAddr, ok := s.ResolveTLSRPTRecipient(envelopeTo); ok {
-		return s.ingestSystemTLSRPT(ctx, raw, envelopeFrom, envelopeTo, d, rptAddr, source, clientIP)
+	if d, _, ok := s.ResolveTLSRPTRecipient(envelopeTo); ok {
+		return s.ingestSystemTLSRPT(ctx, raw, envelopeFrom, envelopeTo, d, source, clientIP)
 	}
 
 	domain, _, err := s.resolveDomain(envelopeTo)

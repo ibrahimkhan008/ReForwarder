@@ -560,9 +560,9 @@ func TestImportJSONWithListDOIOnCreatesPendingAndMails(t *testing.T) {
 	}
 	var resp struct {
 		Data struct {
-			Created           int  `json:"created"`
-			MembersAdded      int  `json:"members_added"`
-			ConfirmationsSent int  `json:"confirmations_sent"`
+			Created           int `json:"created"`
+			MembersAdded      int `json:"members_added"`
+			ConfirmationsSent int `json:"confirmations_sent"`
 		} `json:"data"`
 	}
 	if err := jsonUnmarshal(rec.Body.Bytes(), &resp); err != nil {

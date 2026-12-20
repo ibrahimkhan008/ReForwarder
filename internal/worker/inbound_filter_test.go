@@ -61,15 +61,6 @@ type wfState struct {
 
 func newWfState() *wfState { return &wfState{seq: 100, table: map[string][]map[string]driver.Value{}} }
 
-func (s *wfState) rows(t *testing.T, table string) []map[string]driver.Value {
-	t.Helper()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]map[string]driver.Value, 0, len(s.table[table]))
-	out = append(out, s.table[table]...)
-	return out
-}
-
 type wfConnector struct{ state *wfState }
 
 func (c wfConnector) Connect(context.Context) (driver.Conn, error) { return &wfConn{s: c.state}, nil }

@@ -183,19 +183,6 @@ type agResult struct{ rows int64 }
 func (r agResult) LastInsertId() (int64, error) { return 0, nil }
 func (r agResult) RowsAffected() (int64, error) { return r.rows, nil }
 
-// parsePgArray parses the trivial {a,b,c} literal the fake stores.
-func parsePgArray(v driver.Value) []string {
-	s, ok := v.(string)
-	if !ok {
-		return nil
-	}
-	s = strings.TrimPrefix(strings.TrimSuffix(s, "}"), "{")
-	if s == "" {
-		return nil
-	}
-	return strings.Split(s, ",")
-}
-
 func (c *agConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	lower := strings.Join(strings.Fields(strings.ToLower(query)), " ")
 	s := c.s

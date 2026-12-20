@@ -36,20 +36,20 @@ import (
 
 // Script fact names (the field whitelist).
 const (
-	ScriptFieldSubject    = "subject"
-	ScriptFieldFrom       = "from"
-	ScriptFieldTextBody   = "text_body"
-	ScriptFieldHTMLBody   = "html_body"
-	ScriptFieldRecipients = "recipients"
+	ScriptFieldSubject     = "subject"
+	ScriptFieldFrom        = "from"
+	ScriptFieldTextBody    = "text_body"
+	ScriptFieldHTMLBody    = "html_body"
+	ScriptFieldRecipients  = "recipients"
 	ScriptFieldMessageSize = "message_size"
 )
 
 var scriptStringFields = map[string]bool{
-	ScriptFieldSubject:    true,
-	ScriptFieldFrom:       true,
-	ScriptFieldTextBody:   true,
-	ScriptFieldHTMLBody:   true,
-	ScriptFieldRecipients: true,
+	ScriptFieldSubject:     true,
+	ScriptFieldFrom:        true,
+	ScriptFieldTextBody:    true,
+	ScriptFieldHTMLBody:    true,
+	ScriptFieldRecipients:  true,
 	ScriptFieldMessageSize: true,
 }
 

@@ -212,13 +212,3 @@ func mustOpenRestoreDB(t *testing.T, dsn string) *gorm.DB {
 	}
 	return db
 }
-
-// appendDBNameToURL rewrites the database name of a URL-form DSN
-// (postgres://user:pass@host:port/db) to the scratch database.
-func appendDBNameToURL(dsn, scratch string) string {
-	i := strings.LastIndex(dsn, "/")
-	if i < 0 {
-		return dsn + "/" + scratch
-	}
-	return dsn[:i+1] + scratch
-}

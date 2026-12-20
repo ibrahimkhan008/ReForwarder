@@ -234,7 +234,7 @@ func TestSessionStallMidConversationFailsWithinBudget(t *testing.T) {
 			if aerr != nil {
 				return
 			}
-			go serveGreetingThenStall(c, budget)
+			go serveGreetingThenStall(c)
 		}
 	}()
 
@@ -256,7 +256,7 @@ func TestSessionStallMidConversationFailsWithinBudget(t *testing.T) {
 	}
 }
 
-func serveGreetingThenStall(c net.Conn, hold time.Duration) {
+func serveGreetingThenStall(c net.Conn) {
 	defer func() { _ = c.Close() }()
 	buf := make([]byte, 4096)
 	_, _ = c.Write([]byte("220 blackhole ESMTP\r\n"))

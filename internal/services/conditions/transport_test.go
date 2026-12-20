@@ -48,11 +48,11 @@ func transportRule(field, operator string, value any) models.FilterRule {
 // TestTransportMatchMismatch pins the operator matrix on the envelope facts.
 func TestTransportMatchMismatch(t *testing.T) {
 	cases := []struct {
-		name       string
-		field      string
-		operator   string
-		value      any
-		want       bool
+		name     string
+		field    string
+		operator string
+		value    any
+		want     bool
 	}{
 		{"mail_from equals", TransportFieldMailFrom, "equals", "alice@verified.example", true},
 		{"mail_from equals case-insensitive", TransportFieldMailFrom, "equals", "ALICE@VERIFIED.example", true},
@@ -120,9 +120,9 @@ func TestTransportStrictErrors(t *testing.T) {
 // it) must surface, not silently never-match.
 func TestTransportMissingFactErrors(t *testing.T) {
 	rcptFacts := map[string]string{
-		TransportFieldMailFrom: "alice@verified.example",
-		TransportFieldRcptTo:   "bob@remote.example",
-		TransportFieldHelo:     "client.example.org",
+		TransportFieldMailFrom:        "alice@verified.example",
+		TransportFieldRcptTo:          "bob@remote.example",
+		TransportFieldHelo:            "client.example.org",
 		TransportFieldAuthenticatedAs: "smtp_alice",
 		// sender_domain + message_size deliberately absent (the RCPT gate's
 		// resolver omits them).

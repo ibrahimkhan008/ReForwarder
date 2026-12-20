@@ -234,7 +234,7 @@ func (e *Executor) throttleWait(ctx context.Context, env Envelope, attemptBase, 
 	}
 	metrics.ObserveMTAThrottleWait(wait.Seconds())
 	if wait >= sustainedThrottleWait {
-		e.record(env, attemptRow(env, attemptBase+attemptsSoFar, "", "", bindIP, 0,
+		e.record(attemptRow(env, attemptBase+attemptsSoFar, "", "", bindIP, 0,
 			fmt.Sprintf("4.7.1 per-message rate %d/min paced for sender domain %s; wait %s",
 				rate, sendingDomain, wait.Round(time.Millisecond)),
 			models.MTAAttemptThrottleWait, nowFunc(), nowFunc()))
@@ -245,6 +245,10 @@ func (e *Executor) throttleWait(ctx context.Context, env Envelope, attemptBase, 
 // sustainedThrottleWait is the pacing wait at or above which a durable
 // throttle_wait attempt row is written — short waits stay metric-only.
 const sustainedThrottleWait = 5 * time.Second
+
+// stagePolicy is the SendError stage for pre-session policy refusals:
+// transport-policy gate, per-domain budget, size cap and connection slots.
+const stagePolicy = "POLICY"
 
 // SetHeloDomain overrides the EHLO identifier (process-wide EHLO name).
 func (e *Executor) SetHeloDomain(d string) {
@@ -293,7 +297,7 @@ func (e *Executor) Deliver(ctx context.Context, spec DeliverySpec, env Envelope)
 			Reason:                 fmt.Sprintf("direct delivery refused: sender domain %q is not verified", spec.SenderDomain),
 			UnverifiedSenderDomain: true,
 		}
-		e.record(env, attemptRow(env, e.nextAttempt(env), "", "", bindIP, 0, refusal.Reason,
+		e.record(attemptRow(env, e.nextAttempt(env), "", "", bindIP, 0, refusal.Reason,
 			models.MTAAttemptRefusedUnverifiedSender, nowFunc(), nowFunc()))
 		return nil, refusal
 	}
@@ -329,10 +333,10 @@ func (e *Executor) Deliver(ctx context.Context, spec DeliverySpec, env Envelope)
 				MessageSize:  int64(len(env.Msg)),
 			})
 			if perr != nil {
-				e.record(env, attemptRow(env, attemptBase, "", "", bindIP, 451,
+				e.record(attemptRow(env, attemptBase, "", "", bindIP, 451,
 					fmt.Sprintf("4.3.1 transport policy evaluation failed: %v", perr),
 					models.MTAAttemptTransientFailure, nowFunc(), nowFunc()))
-				return result, email.WrapSendError("POLICY", "", fmt.Errorf("mta: transport policy evaluation failed: %w", perr))
+				return result, email.WrapSendError(stagePolicy, "", fmt.Errorf("mta: transport policy evaluation failed: %w", perr))
 			}
 			if matched && o != nil {
 				mergeTransportOverride(&policy, o)
@@ -347,11 +351,11 @@ func (e *Executor) Deliver(ctx context.Context, spec DeliverySpec, env Envelope)
 		// the MX (honor-throttle, ADR-001 §8).
 		if e.budget != nil {
 			if ok, delay := e.budget.Allow(domain, policy, nowFunc()); !ok {
-				e.record(env, attemptRow(env, attemptBase, "", "", bindIP, 450,
+				e.record(attemptRow(env, attemptBase, "", "", bindIP, 450,
 					deferredBudgetText(domain, delay, spec.Warmup),
 					models.MTAAttemptDeferredBudget, nowFunc(), nowFunc()))
 				return result, &email.SendError{
-					Stage: "POLICY", Code: 450,
+					Stage: stagePolicy, Code: 450,
 					Msg: fmt.Sprintf("hourly budget exhausted for domain %s", domain),
 					Err: fmt.Errorf("mta: deferred (budget), retry after %s", delay),
 				}
@@ -363,11 +367,11 @@ func (e *Executor) Deliver(ctx context.Context, spec DeliverySpec, env Envelope)
 		// before any dial — a permanent policy refusal the sender learns
 		// about through the SF-10 DSN chain for locally-originated mail.
 		if policy.MaxMessageSize > 0 && int64(len(env.Msg)) > policy.MaxMessageSize {
-			e.record(env, attemptRow(env, attemptBase, "", "", bindIP, 552,
+			e.record(attemptRow(env, attemptBase, "", "", bindIP, 552,
 				fmt.Sprintf("5.3.4 message exceeds the %d-octet policy limit for domain %s", policy.MaxMessageSize, domain),
 				models.MTAAttemptPermanentFailure, nowFunc(), nowFunc()))
 			return result, &email.SendError{
-				Stage: "POLICY", Code: 552,
+				Stage: stagePolicy, Code: 552,
 				Msg: fmt.Sprintf("5.3.4 message size exceeds the domain policy limit (%d octets)", policy.MaxMessageSize),
 				Err: fmt.Errorf("mta: message exceeds per-domain size cap for %s", domain),
 			}
@@ -375,14 +379,14 @@ func (e *Executor) Deliver(ctx context.Context, spec DeliverySpec, env Envelope)
 
 		hosts, rerr := e.resolver.Resolve(ctx, domain)
 		if rerr != nil {
-			e.record(env, attemptRow(env, attemptBase, "", "", bindIP, 0, rerr.Error(),
+			e.record(attemptRow(env, attemptBase, "", "", bindIP, 0, rerr.Error(),
 				models.MTAAttemptDNSFailure, nowFunc(), nowFunc()))
 			// DNS failures are transient by classification (the error text
 			// carries the resolver verdict); the retry path re-resolves.
 			return result, email.WrapSendError("MX", "", fmt.Errorf("MX resolution failed for %s: %w", domain, rerr))
 		}
 		if len(hosts) == 0 {
-			e.record(env, attemptRow(env, attemptBase, "", "", bindIP, 550,
+			e.record(attemptRow(env, attemptBase, "", "", bindIP, 550,
 				fmt.Sprintf("5.1.2 no MX or address records for %s", domain),
 				models.MTAAttemptPermanentFailure, nowFunc(), nowFunc()))
 			return result, &email.SendError{
@@ -413,11 +417,11 @@ func (e *Executor) Deliver(ctx context.Context, spec DeliverySpec, env Envelope)
 			release, reserved := e.slots.Reserve(domain, policy)
 			if !reserved {
 				metrics.IncrementMTASlotDeferral()
-				e.record(env, attemptRow(env, attemptBase, "", "", bindIP, 450,
+				e.record(attemptRow(env, attemptBase, "", "", bindIP, 450,
 					fmt.Sprintf("4.3.1 connection budget for %s fully reserved; defer", domain),
 					models.MTAAttemptDeferredSlots, nowFunc(), nowFunc()))
 				return result, &email.SendError{
-					Stage: "POLICY", Code: 450,
+					Stage: stagePolicy, Code: 450,
 					Msg: fmt.Sprintf("connection budget exhausted for domain %s", domain),
 					Err: fmt.Errorf("mta: deferred (slots), retry as the domain's connections drain"),
 				}
@@ -457,7 +461,7 @@ func (e *Executor) Deliver(ctx context.Context, spec DeliverySpec, env Envelope)
 				}
 			}
 			outcome, code, text := classifySession(sres, serr)
-			e.record(env, attemptRow(env, attemptNo, h.Host, ip, bindIP, code, text, outcome, startedAt, finishedAt))
+			e.record(attemptRow(env, attemptNo, h.Host, ip, bindIP, code, text, outcome, startedAt, finishedAt))
 
 			if serr == nil {
 				result.Delivered = true
@@ -637,7 +641,7 @@ func attemptRow(env Envelope, attempt int, mxHost, ip, sourceIP string, code int
 
 // record writes one attempt row; a recording failure must never block the
 // delivery report (the attempt already happened on the wire).
-func (e *Executor) record(env Envelope, row models.MTADeliveryAttempt) {
+func (e *Executor) record(row models.MTADeliveryAttempt) {
 	if e.attempts == nil {
 		return
 	}

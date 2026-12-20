@@ -41,14 +41,14 @@ func errorsAs(err error, target any) bool { return errors.As(err, target) }
 // shapes the real API speaks (the envelope with success/errors/result, zone
 // resolution by name, per-record POST/PUT/DELETE).
 type cfFake struct {
-	mu     sync.Mutex
-	token  string
-	zoneID string
-	zone   string
+	mu      sync.Mutex
+	token   string
+	zoneID  string
+	zone    string
 	records []cfRecord
-	seq    int
+	seq     int
 	// failStatus/failBody make every subsequent request answer with the given
-	// status (0 = behave normally). Reset with clearFailure.
+	// status (0 = behave normally).
 	failStatus int
 	failBody   string
 }
@@ -70,12 +70,6 @@ func (f *cfFake) mk(typ, name, content string, ttl int) cfRecord {
 func (f *cfFake) fail(status int, body string) {
 	f.mu.Lock()
 	f.failStatus, f.failBody = status, body
-	f.mu.Unlock()
-}
-
-func (f *cfFake) clearFailure() {
-	f.mu.Lock()
-	f.failStatus = 0
 	f.mu.Unlock()
 }
 

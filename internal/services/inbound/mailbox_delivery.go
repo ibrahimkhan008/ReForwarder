@@ -373,7 +373,7 @@ func (st *expansionState) append(ctx context.Context, d *MailboxDelivery, rec *m
 					st.res.Mailboxes = append(st.res.Mailboxes, mb.Name)
 					return
 				}
-				d.enqueueRedirects(ctx, rec, decision.Redirects, mailboxID)
+				d.enqueueRedirects(rec, decision.Redirects, mailboxID)
 			}
 		}
 	}
@@ -464,7 +464,7 @@ func (d *MailboxDelivery) appendToInbox(ctx context.Context, userID uint, mb *mo
 // redirect target already on the message's forwarded-for chain is dropped —
 // the loop safety. The forward pipeline's target-confirmation gate stays
 // authoritative (an unconfirmed target fails the task like any forward).
-func (d *MailboxDelivery) enqueueRedirects(ctx context.Context, rec *models.InboundEmail, targets []string, mailboxID uint) {
+func (d *MailboxDelivery) enqueueRedirects(rec *models.InboundEmail, targets []string, mailboxID uint) {
 	if d.forwards == nil || len(targets) == 0 {
 		return
 	}

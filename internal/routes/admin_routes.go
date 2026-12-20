@@ -40,20 +40,20 @@ func (r *Router) adminRoutes() []okapi.RouteDefinition {
 	routes := []okapi.RouteDefinition{
 		// ==================== Report admin objects (SF-57) ====================
 		{
-			Method:   http.MethodGet,
-			Path:     "/arf-reports",
-			Handler:  okapi.H(r.h.reportObjects.ListAllARFReports),
-			Summary:  "List all ARF auth-failure reports",
+			Method:      http.MethodGet,
+			Path:        "/arf-reports",
+			Handler:     okapi.H(r.h.reportObjects.ListAllARFReports),
+			Summary:     "List all ARF auth-failure reports",
 			Description: "The newest RFC 5965/6591 auth-failure feedback reports this deployment dispatched, deployment-wide (SF-26 send side; SF-57 admin objects). Reports go only to abuse addresses read from each reported domain's live _arf DNS record.",
-			Response: &dto.Response[handlers.AdminARFReportsResponse]{},
+			Response:    &dto.Response[handlers.AdminARFReportsResponse]{},
 		},
 		{
-			Method:   http.MethodGet,
-			Path:     "/dmarc-reports",
-			Handler:  okapi.H(r.h.reportObjects.ListAllDMARCSentReports),
-			Summary:  "List all sent DMARC aggregates",
+			Method:      http.MethodGet,
+			Path:        "/dmarc-reports",
+			Handler:     okapi.H(r.h.reportObjects.ListAllDMARCSentReports),
+			Summary:     "List all sent DMARC aggregates",
 			Description: "The newest RFC 7489 aggregate reports this deployment dispatched to published rua endpoints, deployment-wide (SF-25 send side; SF-57 admin objects).",
-			Response: &dto.Response[handlers.AdminDMARCSentReportsResponse]{},
+			Response:    &dto.Response[handlers.AdminDMARCSentReportsResponse]{},
 		},
 
 		// ==================== Users ====================
@@ -891,14 +891,14 @@ func (r *Router) adminRoutes() []okapi.RouteDefinition {
 	// with OB-4 (IMAP SEARCH) and OB-5 (webmail).
 	if r.h.mailstoreSearch != nil {
 		routes = append(routes, okapi.RouteDefinition{
-			Method:  http.MethodPost,
-			Path:    "/mailstore/search/reindex",
-			Handler: r.h.mailstoreSearch.Reindex,
-			Group:   adminGroup,
-			Tags:    []string{tagAdmin},
-			Summary: "Rebuild the mailstore full-text search index",
+			Method:      http.MethodPost,
+			Path:        "/mailstore/search/reindex",
+			Handler:     r.h.mailstoreSearch.Reindex,
+			Group:       adminGroup,
+			Tags:        []string{tagAdmin},
+			Summary:     "Rebuild the mailstore full-text search index",
 			Description: "Drops and re-creates the mail_messages.search_tsv generated tsvector column and its GIN index from the canonical definition (ADR-003 decision 3). The column regenerates automatically on every write, so this is an operator recovery path for schema or index drift, not a routine task; it takes an exclusive lock on mail_messages while the DDL runs. Idempotent. Audited.",
-			Response: &dto.Response[handlers.ReindexMailstoreSearchResponse]{},
+			Response:    &dto.Response[handlers.ReindexMailstoreSearchResponse]{},
 			Options: []okapi.RouteOption{
 				okapi.DocResponse(500, &dto.ErrorResponseBody{}),
 				okapi.DocResponse(503, &dto.ErrorResponseBody{}),
@@ -918,7 +918,7 @@ func (r *Router) adminRoutes() []okapi.RouteDefinition {
 		routes = append(routes,
 			okapi.RouteDefinition{
 				Method:      http.MethodGet,
-				Path:        "/mailboxes",
+				Path:        pathMailboxes,
 				Handler:     okapi.H(r.h.adminMailbox.List),
 				Group:       adminGroup,
 				Summary:     "List hosted mailboxes",
@@ -932,7 +932,7 @@ func (r *Router) adminRoutes() []okapi.RouteDefinition {
 			},
 			okapi.RouteDefinition{
 				Method:      http.MethodPost,
-				Path:        "/mailboxes",
+				Path:        pathMailboxes,
 				Handler:     okapi.H(r.h.adminMailbox.Create),
 				Group:       adminGroup,
 				Summary:     "Provision a mailbox for a user",

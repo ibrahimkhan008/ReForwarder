@@ -37,12 +37,12 @@ import (
 
 func testPolicy() *verify.DMARCPolicy {
 	return &verify.DMARCPolicy{
-		P:    "reject",
-		SP:   "quarantine",
-		PCT:  100,
+		P:     "reject",
+		SP:    "quarantine",
+		PCT:   100,
 		ADKIM: "r",
 		ASPF:  "r",
-		RUA:  []string{"mailto:reports@example.com"},
+		RUA:   []string{"mailto:reports@example.com"},
 	}
 }
 

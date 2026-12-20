@@ -436,7 +436,7 @@ func (m *Manager) RecordFailure(em *models.Email, recipient string, errMsg strin
 		row.NextRetryAt = next
 		if exhausted {
 			row.Status = models.ScheduleStatusExhausted
-			m.emitScheduleTerminal(em, row, "recipient retry schedule exhausted", now)
+			m.emitScheduleTerminal(em, row, "recipient retry schedule exhausted")
 		} else {
 			activeLeft++
 			m.noteEarliest(&out, next)
@@ -550,7 +550,7 @@ func (m *Manager) FinalizeEmail(em *models.Email, reason string) {
 	for _, id := range winners {
 		if row, ok := byID[id]; ok {
 			row.Status = models.ScheduleStatusCancelled
-			m.emitScheduleTerminal(em, row, reason, now)
+			m.emitScheduleTerminal(em, row, reason)
 		}
 	}
 }
@@ -684,7 +684,7 @@ func (m *Manager) finalizeExpired(em *models.Email, now time.Time, reason string
 			}
 			if ok {
 				rows[j].Status = models.ScheduleStatusExpired
-				if m.emitScheduleTerminal(em, &rows[j], reason, now) {
+				if m.emitScheduleTerminal(em, &rows[j], reason) {
 					notified++
 				}
 			}
@@ -734,7 +734,7 @@ func (m *Manager) ExpireByDeadline(em *models.Email, now time.Time) error {
 // event always (queue bookkeeping in the message history), the webhook notify
 // only when the row carries notify addresses. Returns true when a webhook
 // emission fired.
-func (m *Manager) emitScheduleTerminal(em *models.Email, row *models.EmailQueueSchedule, reason string, now time.Time) bool {
+func (m *Manager) emitScheduleTerminal(em *models.Email, row *models.EmailQueueSchedule, reason string) bool {
 	metadata := map[string]any{
 		"schedule_event":   "recipient_schedule_" + string(row.Status),
 		"recipient":        row.Recipient,

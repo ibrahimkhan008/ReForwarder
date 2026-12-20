@@ -215,7 +215,7 @@ func (f *fakeARFTXT) lookup(_ context.Context, name string) ([]string, error) {
 
 // newARFJobFixture builds the job with two seeded DKIM failures for
 // sender.example.com inside the window.
-func newARFJobFixture(t *testing.T, txt map[string][]string, sender arf.Sender, from, org string) (*ARFReportJob, time.Time) {
+func newARFJobFixture(t *testing.T, txt map[string][]string, sender arf.Sender, from, org string) *ARFReportJob {
 	t.Helper()
 	start := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
 	state := newARFJobState()
@@ -233,7 +233,7 @@ func newARFJobFixture(t *testing.T, txt map[string][]string, sender arf.Sender, 
 		return []byte("Subject: spoofed\r\n\r\nbody"), nil
 	})
 	job.SetNow(func() time.Time { return start.Add(30 * time.Hour) })
-	return job, start
+	return job
 }
 
 // The dispatch wiring: a window with addressable failures produces one
@@ -242,7 +242,7 @@ func newARFJobFixture(t *testing.T, txt map[string][]string, sender arf.Sender, 
 // complete multipart/report document.
 func TestARFReportJobDispatchesToLiveDNSAddresses(t *testing.T) {
 	sender := &recordingARFSender{}
-	job, _ := newARFJobFixture(t, map[string][]string{
+	job := newARFJobFixture(t, map[string][]string{
 		"_arf.sender.example.com": {"mailto:arf@sender.example.com!10m"},
 	}, sender, "auth-failure-reports@reporter.example", "reporter.example")
 
@@ -279,7 +279,7 @@ func TestARFReportJobDispatchesToLiveDNSAddresses(t *testing.T) {
 // reports are never sent to guessed or stored addresses.
 func TestARFReportJobSkipsDomainsWithoutDNSAddress(t *testing.T) {
 	sender := &recordingARFSender{}
-	job, _ := newARFJobFixture(t, map[string][]string{}, sender, "auth-failure-reports@reporter.example", "reporter.example")
+	job := newARFJobFixture(t, map[string][]string{}, sender, "auth-failure-reports@reporter.example", "reporter.example")
 
 	if err := job.Run(context.Background(), nil); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -317,7 +317,7 @@ func TestARFReportJobInertWithoutIdentity(t *testing.T) {
 		{from: "auth-failure-reports@reporter.example", org: ""},
 	} {
 		sender := &recordingARFSender{}
-		job, _ := newARFJobFixture(t, map[string][]string{
+		job := newARFJobFixture(t, map[string][]string{
 			"_arf.sender.example.com": {"mailto:arf@sender.example.com"},
 		}, sender, cfg.from, cfg.org)
 		_ = job
@@ -336,7 +336,7 @@ func TestARFReportJobSendFailureIsLoggedNotFatal(t *testing.T) {
 	sender := arf.SenderFunc(func(ctx context.Context, req *arf.OutboundReportRequest) error {
 		return errors.New("relay down")
 	})
-	job, _ := newARFJobFixture(t, map[string][]string{
+	job := newARFJobFixture(t, map[string][]string{
 		"_arf.sender.example.com": {"mailto:arf@sender.example.com"},
 	}, sender, "auth-failure-reports@reporter.example", "reporter.example")
 

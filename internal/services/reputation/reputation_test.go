@@ -33,7 +33,9 @@ func uintp(v uint) *uint { return &v }
 var ws3 = uintp(3)
 var ws4 = uintp(4)
 
-func day(d int) time.Time { return time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC).Add(time.Duration(d) * 24 * time.Hour) }
+func day(d int) time.Time {
+	return time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC).Add(time.Duration(d) * 24 * time.Hour)
+}
 
 func at(d int, h int) time.Time { return day(d).Add(time.Duration(h) * time.Hour) }
 
@@ -112,7 +114,7 @@ func TestAggregateDayRollupMath(t *testing.T) {
 func TestAggregateDayBucketingAndNormalization(t *testing.T) {
 	attempts := []AttemptOutcomeRow{
 		{WorkspaceID: ws3, SourceIP: "192.0.2.1", Domain: "dest.example", Outcome: models.MTAAttemptDelivered, At: at(0, 2)},
-		{WorkspaceID: ws3, SourceIP: "192.0.2.1", Domain: "dest.example", Outcome: models.MTAAttemptDelivered, At: at(1, 2)},  // next day
+		{WorkspaceID: ws3, SourceIP: "192.0.2.1", Domain: "dest.example", Outcome: models.MTAAttemptDelivered, At: at(1, 2)},   // next day
 		{WorkspaceID: ws3, SourceIP: "192.0.2.1", Domain: "dest.example", Outcome: models.MTAAttemptDelivered, At: at(-1, 23)}, // previous day
 		{WorkspaceID: ws3, SourceIP: " 192.0.2.1 ", Domain: "DEST.example", Outcome: models.MTAAttemptDelivered, At: at(0, 20)},
 	}
@@ -287,8 +289,8 @@ func TestServiceRollupAndReportRoundTrip(t *testing.T) {
 	}
 	store := &fakeRollupStore{}
 	svc := &Service{
-		raw:  src,
-		now:  func() time.Time { return day(1) },
+		raw: src,
+		now: func() time.Time { return day(1) },
 	}
 	svc.store = store
 

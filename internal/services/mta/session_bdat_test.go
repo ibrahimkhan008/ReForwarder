@@ -44,10 +44,10 @@ import (
 // raw byte-counted BDAT payload; this server drives the whole conversation
 // with one bufio.Reader of its own.
 type bdatServer struct {
-	t         *testing.T
-	ln        net.Listener
-	caps      []string
-	bodies    chan string
+	t          *testing.T
+	ln         net.Listener
+	caps       []string
+	bodies     chan string
 	rejectBDAT bool
 }
 

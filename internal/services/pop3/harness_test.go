@@ -328,11 +328,11 @@ const (
 
 // auditRecord is one captured audit event.
 type auditRecord struct {
-	action   string
-	userID   uint
-	email    string
-	ip       string
-	meta     map[string]any
+	action string
+	userID uint
+	email  string
+	ip     string
+	meta   map[string]any
 }
 
 type auditCapture struct {
@@ -581,23 +581,22 @@ func (c *pop3Client) readMulti() []string {
 		if line == "." {
 			return out
 		}
-		if strings.HasPrefix(line, ".") {
-			line = line[1:]
-		}
+		line = strings.TrimPrefix(line, ".")
 		out = append(out, line)
 	}
 }
 
-// login authenticates with USER/PASS and fails the test on refusal.
-func (c *pop3Client) login(user, secret string) string {
+// login authenticates with USER/PASS (always as the harness test user) and
+// fails the test on refusal.
+func (c *pop3Client) login(secret string) string {
 	c.t.Helper()
-	c.cmd("USER " + user)
+	c.cmd("USER " + testUserEmail)
 	return c.cmd("PASS " + secret)
 }
 
 // upgradeTLS wraps the connection in a client-side TLS channel after a
 // "+OK begin TLS negotiation" answer (the STLS client procedure).
-func (c *pop3Client) upgradeTLS(conf *tls.Config) {
+func (c *pop3Client) upgradeTLS() {
 	c.t.Helper()
 	tlsConn := tls.Client(c.conn, &tls.Config{
 		ServerName:         "localhost",
@@ -620,12 +619,11 @@ func expectOK(t *testing.T, resp string) string {
 	return resp
 }
 
-func expectERR(t *testing.T, resp string) string {
+func expectERR(t *testing.T, resp string) {
 	t.Helper()
 	if !strings.HasPrefix(resp, "-ERR") {
 		t.Fatalf("expected -ERR, got %q", resp)
 	}
-	return resp
 }
 
 // stats parses a "+OK <n> <octets>" response.

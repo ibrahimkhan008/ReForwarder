@@ -178,9 +178,7 @@ func (j *TLSRPTReportJob) discoverRuas(ctx context.Context, domain string) []str
 	}
 	var ruas []string
 	for _, txt := range txts {
-		for _, r := range tlsrpt.ParseTLSRPTRecord(txt) {
-			ruas = append(ruas, r)
-		}
+		ruas = append(ruas, tlsrpt.ParseTLSRPTRecord(txt)...)
 	}
 	return uniqueStrings(ruas)
 }

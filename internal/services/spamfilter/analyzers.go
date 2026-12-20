@@ -64,19 +64,19 @@ var executableExtensions = map[string]bool{
 
 // executableContentTypes is the MIME-type side of the executable-shape check.
 var executableContentTypes = map[string]bool{
-	"application/x-msdownload":      true,
-	"application/x-ms-installer":    true,
-	"application/x-dosexec":         true,
-	"application/x-executable":      true,
-	"application/x-sh":              true,
-	"application/x-java-archive":    true,
-	"application/java-archive":      true,
-	"application/vnd.ms-htmlhelp":   true,
-	"application/x-msi":             true,
-	"application/x-bat":             true,
-	"text/x-script":                 true,
-	"application/x-msdos-program":   true,
-	"application/x-winexe":          true,
+	"application/x-msdownload":    true,
+	"application/x-ms-installer":  true,
+	"application/x-dosexec":       true,
+	"application/x-executable":    true,
+	"application/x-sh":            true,
+	"application/x-java-archive":  true,
+	"application/java-archive":    true,
+	"application/vnd.ms-htmlhelp": true,
+	"application/x-msi":           true,
+	"application/x-bat":           true,
+	"text/x-script":               true,
+	"application/x-msdos-program": true,
+	"application/x-winexe":        true,
 }
 
 // scoreAttachments applies the attachment-type analyzer: filenames with

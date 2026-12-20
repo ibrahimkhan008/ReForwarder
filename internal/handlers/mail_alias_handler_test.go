@@ -46,9 +46,8 @@ import (
 // under the production gating (jwtOnly; personal scope) over the mail fake
 // fixture.
 type agHarness struct {
-	f  *mhFixture
-	fs *FilterScriptHandler
-	o  *okapi.TestServer
+	f     *mhFixture
+	o     *okapi.TestServer
 	alice *mhUser
 	bob   *mhUser
 }

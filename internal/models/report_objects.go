@@ -75,7 +75,7 @@ func (DMARCSentReport) TableName() string { return "dmarc_sent_reports" }
 // workspace_id — the read surface scopes by it), and the unique report_id
 // index makes a re-run idempotent.
 type ARFReport struct {
-	ID uint `json:"id" gorm:"primaryKey"`
+	ID          uint  `json:"id" gorm:"primaryKey"`
 	UserID      uint  `json:"user_id" gorm:"index;not null"`
 	WorkspaceID *uint `json:"workspace_id,omitempty" gorm:"index"`
 

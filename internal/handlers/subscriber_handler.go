@@ -466,16 +466,16 @@ func (h *SubscriberHandler) resolveImportList(c *okapi.Context, listID uint) (*m
 		return nil, true
 	}
 	if h.listRepo == nil {
-		c.AbortBadRequest("list targeting is not available on this import endpoint")
+		_ = c.AbortBadRequest("list targeting is not available on this import endpoint")
 		return nil, false
 	}
 	list, err := h.listRepo.FindByID(listID)
 	if err != nil || !ownsResource(c, list.UserID, list.WorkspaceID) {
-		c.AbortNotFound("target list not found")
+		_ = c.AbortNotFound("target list not found")
 		return nil, false
 	}
 	if list.Type != models.SubscriberListTypeStatic {
-		c.AbortBadRequest("cannot import into a dynamic list")
+		_ = c.AbortBadRequest("cannot import into a dynamic list")
 		return nil, false
 	}
 	return list, true

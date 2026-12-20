@@ -176,18 +176,16 @@ func (c *aggConn) ExecContext(ctx context.Context, query string, args []driver.N
 	return aggResult{}, nil
 }
 
-func aggFixture(t *testing.T, seed func(*aggState)) (*Aggregator, time.Time) {
+func aggFixture(t *testing.T, seed func(*aggState)) *Aggregator {
 	t.Helper()
-	start := time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)
 	state := newAggState()
 	seed(state)
-	agg := NewAggregator(aggGorm(t, state))
-	return agg, start
+	return NewAggregator(aggGorm(t, state))
 }
 
 func TestAggregateGroupsByPolicyDomainInWindow(t *testing.T) {
 	start := time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)
-	agg, _ := aggFixture(t, func(s *aggState) {
+	agg := aggFixture(t, func(s *aggState) {
 		inWindow := start.Add(6 * time.Hour)
 		s.seed(map[string]any{
 			"created_at": inWindow, "client_ip": "192.0.2.10", "dmarc_result": "pass",
@@ -239,7 +237,7 @@ func TestAggregateGroupsByPolicyDomainInWindow(t *testing.T) {
 func TestAggregateSkipsUnreportableRows(t *testing.T) {
 	var reasons []string
 	start := time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)
-	agg, _ := aggFixture(t, func(s *aggState) {
+	agg := aggFixture(t, func(s *aggState) {
 		inWindow := start.Add(2 * time.Hour)
 		s.seed(map[string]any{ // no DMARC evaluation at all (no policy)
 			"created_at": inWindow, "client_ip": "192.0.2.1", "dmarc_result": "none",

@@ -85,7 +85,8 @@ func PolicyFor(d *models.Domain) Policy {
 		}
 		if d.MaxMessageSize > 0 {
 			p.MaxMessageSize = d.MaxMessageSize
-		}	}
+		}
+	}
 	return p
 }
 

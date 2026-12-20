@@ -31,6 +31,9 @@ const (
 	auditEventAuthSuccess = "pop3.auth.success"
 	auditEventAuthFailure = "pop3.auth.failure"
 	auditEventSessionEnd  = "pop3.session.end"
+
+	// protocolPOP3 is the protocol label recorded in the audit metadata.
+	protocolPOP3 = "pop3"
 )
 
 // AuditFunc receives the per-session audit events (same shape as the IMAP
@@ -57,7 +60,7 @@ func auditAuthSuccess(fn AuditFunc, user *models.User, ip string) {
 		return
 	}
 	fn(auditEventAuthSuccess, user.ID, user.Email, ip, map[string]any{
-		"protocol": "pop3",
+		"protocol": protocolPOP3,
 		"email":    user.Email,
 	})
 }
@@ -70,7 +73,7 @@ func auditAuthFailure(fn AuditFunc, email, ip, reason string) {
 		return
 	}
 	fn(auditEventAuthFailure, 0, email, ip, map[string]any{
-		"protocol": "pop3",
+		"protocol": protocolPOP3,
 		"email":    email,
 		"reason":   reason,
 	})
@@ -82,7 +85,7 @@ func auditSessionEnd(fn AuditFunc, user *models.User, ip string, deleted, expung
 		return
 	}
 	fn(auditEventSessionEnd, user.ID, user.Email, ip, map[string]any{
-		"protocol":   "pop3",
+		"protocol":   protocolPOP3,
 		"deleted":    deleted,
 		"expunged":   expunged,
 		"retrieved":  retrieved,

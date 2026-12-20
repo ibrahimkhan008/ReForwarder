@@ -314,11 +314,11 @@ func (s *QuarantineService) publishReviewEvent(eventType string, scope repositor
 		return
 	}
 	meta := map[string]any{
-		"quarantine_id":   row.ID,
-		"inbound_id":      rec.UUID,
-		"sender":          rec.Sender,
-		"recipients":      []string(rec.Recipients),
-		"subject":         rec.Subject,
+		"quarantine_id":     row.ID,
+		"inbound_id":        rec.UUID,
+		"sender":            rec.Sender,
+		"recipients":        []string(rec.Recipients),
+		"subject":           rec.Subject,
 		"quarantine_reason": row.Reason,
 	}
 	if row.RouteID != nil {

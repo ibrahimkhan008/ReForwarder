@@ -327,7 +327,7 @@ func encodeMetric(w *pbWriter, mf *dto.MetricFamily, nowNanos int64) {
 						// HistogramDataPoint.count. client_golang's DTO omits
 						// the +Inf bucket (SampleCount covers it); it is
 						// appended here.
-						var counts []uint64
+						counts := make([]uint64, 0, len(hg.GetBucket())+1)
 						for _, b := range hg.GetBucket() {
 							counts = append(counts, b.GetCumulativeCount())
 						}

@@ -93,7 +93,7 @@ func EnsureMailstoreSearch(db *gorm.DB) error {
 	// SF-76 (the ADR-009 amendment): the tsvector generated column + GIN index
 	// are Postgres constructs; the SQLite dev tier does not serve the FTS
 	// searcher (documented in the amendment's production-guidance boundary).
-	if db.Dialector.Name() == "sqlite" {
+	if db.Name() == "sqlite" {
 		return nil
 	}
 	if err := db.Exec(mailstoreEnsureSQL).Error; err != nil {

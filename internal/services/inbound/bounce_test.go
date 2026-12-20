@@ -420,9 +420,7 @@ func (c *vbConn) selectWhere(lower string, args []driver.NamedValue, table strin
 			continue
 		}
 		if cols == nil {
-			for _, k := range sortedKeys(row) {
-				cols = append(cols, k)
-			}
+			cols = append(cols, sortedKeys(row)...)
 		}
 		out = append(out, vbProject(row, cols))
 	}

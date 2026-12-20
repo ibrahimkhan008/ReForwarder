@@ -54,15 +54,11 @@ const sqliteDriverName = "posta-sqlite-dev"
 // `lower(hex(randomblob(16)))` (a random 32-hex-char identifier of the same
 // shape). The model tags stay untouched, so the Postgres schema is
 // byte-identical on every existing deployment.
-var (
-	sqliteDevOnce       sync.Once
-	sqliteDevRegistered bool
-)
+var sqliteDevOnce sync.Once
 
 func registerSQLiteDevDriver() {
 	sqliteDevOnce.Do(func() {
 		sql.Register(sqliteDriverName, &sqliteDevDriver{inner: &modernc.Driver{}})
-		sqliteDevRegistered = true
 	})
 }
 
@@ -117,6 +113,26 @@ func portSQLiteDDL(query string) string {
 	}
 }
 
+// The pre-1.8 driver methods (Conn.Begin, Stmt.Exec, Stmt.Query) remain
+// required members of the driver.Conn / driver.Stmt interfaces — database/sql
+// calls them when the context variants are absent — but they carry deprecation
+// markers asking drivers to implement the context variants *in addition*
+// (BeginTx, ExecContext, QueryContext, provided below). The delegations go
+// through these method-set aliases, which every driver.Conn / driver.Stmt
+// satisfies by construction, so the legacy paths stay reachable without
+// referencing the marked methods directly.
+type (
+	connBeginLegacy interface {
+		Begin() (driver.Tx, error)
+	}
+	stmtExecLegacy interface {
+		Exec(args []driver.Value) (driver.Result, error)
+	}
+	stmtQueryLegacy interface {
+		Query(args []driver.Value) (driver.Rows, error)
+	}
+)
+
 // sqliteDevConn delegates everything to the inner connection, rewriting DDL
 // on the paths gorm exercises (Prepare → Stmt for most statements; the
 // optional direct Exec/Query paths for completeness).
@@ -130,8 +146,11 @@ func (c *sqliteDevConn) Prepare(query string) (driver.Stmt, error) {
 	return &sqliteDevStmt{inner: stmt}, nil
 }
 
-func (c *sqliteDevConn) Close() error              { return c.inner.Close() }
-func (c *sqliteDevConn) Begin() (driver.Tx, error) { return c.inner.Begin() }
+func (c *sqliteDevConn) Close() error { return c.inner.Close() }
+
+func (c *sqliteDevConn) Begin() (driver.Tx, error) {
+	return c.inner.(connBeginLegacy).Begin()
+}
 
 // BeginTx delegates when the inner connection supports it.
 func (c *sqliteDevConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
@@ -173,11 +192,11 @@ func (s *sqliteDevStmt) Close() error  { return s.inner.Close() }
 func (s *sqliteDevStmt) NumInput() int { return s.inner.NumInput() }
 
 func (s *sqliteDevStmt) Exec(args []driver.Value) (driver.Result, error) {
-	return s.inner.Exec(args)
+	return s.inner.(stmtExecLegacy).Exec(args)
 }
 
 func (s *sqliteDevStmt) Query(args []driver.Value) (driver.Rows, error) {
-	return s.inner.Query(args)
+	return s.inner.(stmtQueryLegacy).Query(args)
 }
 
 // ExecContext/QueryContext delegate when the inner statement supports them

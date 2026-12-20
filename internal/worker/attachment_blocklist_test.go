@@ -38,9 +38,9 @@ import (
 
 func blocklistAttachment(filename, content string) string {
 	meta := []models.InboundAttachmentMeta{{
-		Filename: filename,
+		Filename:    filename,
 		ContentType: "application/octet-stream",
-		Content:  base64.StdEncoding.EncodeToString([]byte(content)),
+		Content:     base64.StdEncoding.EncodeToString([]byte(content)),
 	}}
 	b, _ := json.Marshal(meta)
 	return string(b)

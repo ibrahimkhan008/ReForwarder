@@ -41,8 +41,9 @@ func doiTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func doiSeedUser(t *testing.T, tx *gorm.DB, email string) uint {
+func doiSeedUser(t *testing.T, tx *gorm.DB) uint {
 	t.Helper()
+	const email = "doi-owner@test.local"
 	u := &models.User{Name: "doi", Email: email, PasswordHash: "x"}
 	if err := tx.Create(u).Error; err != nil {
 		t.Fatalf("seed user %s: %v", email, err)
@@ -73,7 +74,7 @@ func TestListConfirmedMembersExcludesPending(t *testing.T) {
 	db := doiTestDB(t)
 	tx := db.Begin()
 	t.Cleanup(func() { tx.Rollback() })
-	uid := doiSeedUser(t, tx, "doi-owner@test.local")
+	uid := doiSeedUser(t, tx)
 	repo := NewSubscriberListRepository(tx)
 
 	listID := doiSeedList(t, tx, uid)
@@ -104,7 +105,7 @@ func TestConfirmMemberTransitionsAndIdempotence(t *testing.T) {
 	db := doiTestDB(t)
 	tx := db.Begin()
 	t.Cleanup(func() { tx.Rollback() })
-	uid := doiSeedUser(t, tx, "doi-owner@test.local")
+	uid := doiSeedUser(t, tx)
 	repo := NewSubscriberListRepository(tx)
 
 	listID := doiSeedList(t, tx, uid)
@@ -151,7 +152,7 @@ func TestListMembersWithStatusReturnsMembershipStatus(t *testing.T) {
 	db := doiTestDB(t)
 	tx := db.Begin()
 	t.Cleanup(func() { tx.Rollback() })
-	uid := doiSeedUser(t, tx, "doi-owner@test.local")
+	uid := doiSeedUser(t, tx)
 	repo := NewSubscriberListRepository(tx)
 
 	listID := doiSeedList(t, tx, uid)
@@ -186,7 +187,7 @@ func TestAddMemberPersistsExplicitPending(t *testing.T) {
 	db := doiTestDB(t)
 	tx := db.Begin()
 	t.Cleanup(func() { tx.Rollback() })
-	uid := doiSeedUser(t, tx, "doi-owner@test.local")
+	uid := doiSeedUser(t, tx)
 	repo := NewSubscriberListRepository(tx)
 
 	listID := doiSeedList(t, tx, uid)

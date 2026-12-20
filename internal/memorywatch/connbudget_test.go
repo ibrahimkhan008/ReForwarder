@@ -63,11 +63,11 @@ type recordingBudget struct {
 	delays []time.Duration
 }
 
-func newRecordingBudget(soft, hard int64, maxDelay time.Duration) *recordingBudget {
+func newRecordingBudget(soft, hard int64) *recordingBudget {
 	b := &ConnectionBudget{
 		softBytes: soft,
 		hardBytes: hard,
-		maxDelay:  maxDelay,
+		maxDelay:  time.Second,
 	}
 	rb := &recordingBudget{ConnectionBudget: b}
 	b.sleeper = func(d time.Duration) { rb.delays = append(rb.delays, d) }
@@ -103,7 +103,7 @@ func TestConnectionBudgetAccountingCountsAcrossCommands(t *testing.T) {
 	charge := func(chunks []int) int64 {
 		conn := &budgetConn{
 			Conn:   &stubConn{Reader: bytes.NewReader(payload)},
-			budget: newRecordingBudget(1000, 2000, time.Second).ConnectionBudget,
+			budget: newRecordingBudget(1000, 2000).ConnectionBudget,
 		}
 		for _, n := range chunks {
 			buf := make([]byte, n)
@@ -124,7 +124,7 @@ func TestConnectionBudgetAccountingCountsAcrossCommands(t *testing.T) {
 	// not move the meter.
 	conn := &budgetConn{
 		Conn:   &stubConn{Reader: bytes.NewReader(payload)},
-		budget: newRecordingBudget(1000, 2000, time.Second).ConnectionBudget,
+		budget: newRecordingBudget(1000, 2000).ConnectionBudget,
 	}
 	if _, err := conn.Read(make([]byte, 100)); err != nil {
 		t.Fatalf("read: %v", err)
@@ -163,7 +163,7 @@ func TestConnectionBudgetAccountingCountsAcrossCommands(t *testing.T) {
 func TestConnectionBudgetThrottleThenDisconnect(t *testing.T) {
 	// soft 30, hard 100: reads of 25 → 25 (free), 50 (ramp 20/70),
 	// 75 (ramp 45/70), then 30 → 105 > 100 (disconnect).
-	rb := newRecordingBudget(30, 100, time.Second)
+	rb := newRecordingBudget(30, 100)
 	conn := &budgetConn{
 		Conn:   &stubConn{Reader: bytes.NewReader(bytes.Repeat([]byte("B"), 130))},
 		budget: rb.ConnectionBudget,
@@ -182,7 +182,7 @@ func TestConnectionBudgetThrottleThenDisconnect(t *testing.T) {
 	}
 	// Gradual: each successive delay must grow toward (but stay under) the
 	// ceiling — (20/70)s then (45/70)s.
-	if !(rb.delays[0] < rb.delays[1] && rb.delays[1] < time.Second) {
+	if rb.delays[0] >= rb.delays[1] || rb.delays[1] >= time.Second {
 		t.Fatalf("throttle must ramp gradually toward maxDelay: %v", rb.delays)
 	}
 	wantFirst := time.Duration(float64(time.Second.Nanoseconds()) * 20.0 / 70.0)
@@ -214,7 +214,7 @@ func TestBudgetListenerMetersAcceptedConns(t *testing.T) {
 	payload := []byte("EHLO example.test\r\n")
 	raw := &stubListener{conns: []net.Conn{&stubConn{Reader: bytes.NewReader(payload)}}}
 
-	bl := BudgetListener(raw, newRecordingBudget(1000, 2000, time.Second).ConnectionBudget)
+	bl := BudgetListener(raw, newRecordingBudget(1000, 2000).ConnectionBudget)
 	c, err := bl.Accept()
 	if err != nil {
 		t.Fatalf("accept: %v", err)

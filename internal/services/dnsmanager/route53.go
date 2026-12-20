@@ -70,8 +70,8 @@ func (p *Route53Provider) Kind() string { return modelsProviderRoute53 }
 // control-plane dependencies (the autocert decision records the same choice).
 
 const (
-	sigV4Algorithm  = "AWS4-HMAC-SHA256"
-	sigV4Service    = "route53"
+	sigV4Algorithm   = "AWS4-HMAC-SHA256"
+	sigV4Service     = "route53"
 	sigV4EmptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 )
 
@@ -209,7 +209,7 @@ func (p *Route53Provider) doSigned(ctx context.Context, method, pathAndQuery str
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return nil, fmt.Errorf("%w: reading response: %v", ErrProviderUnavailable, err)
@@ -283,10 +283,10 @@ type r53RecordSet struct {
 // r53ListResponse mirrors ListResourceRecordSets.
 type r53ListResponse struct {
 	RecordSets []struct {
-		Name     string `xml:"Name"`
-		Type     string `xml:"Type"`
-		TTL      int    `xml:"TTL"`
-		Records  []struct {
+		Name    string `xml:"Name"`
+		Type    string `xml:"Type"`
+		TTL     int    `xml:"TTL"`
+		Records []struct {
 			Value string `xml:"Value"`
 		} `xml:"ResourceRecords>ResourceRecord"`
 	} `xml:"ResourceRecordSets>ResourceRecordSet"`
@@ -405,7 +405,7 @@ func (p *Route53Provider) PublishRecordSet(ctx context.Context, zone string, rec
 	for _, g := range groups {
 		rrset := fmt.Sprintf(
 			"<ResourceRecordSet><Name>%s</Name><Type>%s</Type><TTL>%d</TTL><ResourceRecords>%s</ResourceRecords></ResourceRecordSet>",
-			xmlEscape(g.name), g.typ, ttlOr(g.ttl, 300), recordValuesXML(g.values))
+			xmlEscape(g.name), g.typ, ttlOr(g.ttl), recordValuesXML(g.values))
 		changes.WriteString("<Change><Action>UPSERT</Action>" + rrset + "</Change>")
 		count++
 	}
@@ -442,7 +442,7 @@ func specValueIn(specs []DNSRecordSpec, typ, name, value string) bool {
 func route53Value(spec DNSRecordSpec) string {
 	v := spec.Value
 	switch spec.Type {
-	case "TXT":
+	case recordTypeTXT:
 		v = strings.TrimSpace(v)
 		if !strings.HasPrefix(v, `"`) {
 			v = `"` + v + `"`
@@ -472,7 +472,7 @@ func recordValuesXML(values []string) string {
 
 func xmlEscape(s string) string {
 	var b strings.Builder
-	xml.EscapeText(&b, []byte(s))
+	_ = xml.EscapeText(&b, []byte(s))
 	return b.String()
 }
 
@@ -498,7 +498,7 @@ func (p *Route53Provider) DeleteRecord(ctx context.Context, zone string, rec DNS
 				if len(set.Values) == 1 {
 					return p.changeRecord(ctx, zoneID, "DELETE",
 						fmt.Sprintf("<ResourceRecordSet><Name>%s.</Name><Type>%s</Type><TTL>%d</TTL><ResourceRecords><ResourceRecord><Value>%s</Value></ResourceRecord></ResourceRecords></ResourceRecordSet>",
-							xmlEscape(normalizeName(rec.Name)), rec.Type, ttlOr(set.TTL, 300), xmlEscape(v)))
+							xmlEscape(normalizeName(rec.Name)), rec.Type, ttlOr(set.TTL), xmlEscape(v)))
 				}
 				// Multi-value set: rewrite it without the deleted value.
 				var kept []string
@@ -510,11 +510,11 @@ func (p *Route53Provider) DeleteRecord(ctx context.Context, zone string, rec DNS
 				if len(kept) == 0 {
 					return p.changeRecord(ctx, zoneID, "DELETE",
 						fmt.Sprintf("<ResourceRecordSet><Name>%s.</Name><Type>%s</Type><TTL>%d</TTL><ResourceRecords><ResourceRecord><Value>%s</Value></ResourceRecord></ResourceRecords></ResourceRecordSet>",
-							xmlEscape(normalizeName(rec.Name)), rec.Type, ttlOr(set.TTL, 300), xmlEscape(v)))
+							xmlEscape(normalizeName(rec.Name)), rec.Type, ttlOr(set.TTL), xmlEscape(v)))
 				}
 				return p.changeRecord(ctx, zoneID, "UPSERT",
 					fmt.Sprintf("<ResourceRecordSet><Name>%s.</Name><Type>%s</Type><TTL>%d</TTL><ResourceRecords>%s</ResourceRecords></ResourceRecordSet>",
-						xmlEscape(normalizeName(rec.Name)), rec.Type, ttlOr(set.TTL, 300), recordValuesXML(kept)))
+						xmlEscape(normalizeName(rec.Name)), rec.Type, ttlOr(set.TTL), recordValuesXML(kept)))
 			}
 		}
 	}

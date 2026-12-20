@@ -65,9 +65,9 @@ type rohTable struct {
 func newRohState() *rohState {
 	return &rohState{
 		tables: map[string]*rohTable{
-			"domains":             {cols: strings.Split(rohDomainColumns, ",")},
-			"arf_reports":         {cols: strings.Split(rohArfColumns, ",")},
-			"dmarc_sent_reports":  {cols: strings.Split(rohDmarcColumns, ",")},
+			"domains":            {cols: strings.Split(rohDomainColumns, ",")},
+			"arf_reports":        {cols: strings.Split(rohArfColumns, ",")},
+			"dmarc_sent_reports": {cols: strings.Split(rohDmarcColumns, ",")},
 		},
 		seq: 1300,
 	}
@@ -288,7 +288,7 @@ func (c *rohConn) ExecContext(ctx context.Context, query string, args []driver.N
 }
 
 // newReportObjectServer mounts the SF-57 read surfaces over the fake.
-func newReportObjectServer(t *testing.T, state *rohState) (*okapi.TestServer, *ReportObjectHandler) {
+func newReportObjectServer(t *testing.T, state *rohState) *okapi.TestServer {
 	t.Helper()
 	gdb := rohGorm(t, state)
 	h := NewReportObjectHandler(
@@ -304,7 +304,7 @@ func newReportObjectServer(t *testing.T, state *rohState) (*okapi.TestServer, *R
 	g.Get("/arf-reports", okapi.H(h.ListARFReports))
 	g.Get("/dmarc-reports", okapi.H(h.ListDMARCSentReports))
 	g.Get("/domains/{id:int}/sent-reports", okapi.H(h.ListDMARCSentReportsByDomain))
-	return o, h
+	return o
 }
 
 // TestARFReportsTenantScoped pins the workspace isolation: the list returns
@@ -326,14 +326,14 @@ func TestARFReportsTenantScoped(t *testing.T) {
 		"document": "foreign-doc", "status": "sent",
 		"created_at": time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC),
 	})
-	o, _ := newReportObjectServer(t, state)
+	o := newReportObjectServer(t, state)
 
 	rec := doDMARCReq(t, o, http.MethodGet, "/workspaces/current/arf-reports", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("arf list = %d: %s", rec.Code, rec.Body.String())
 	}
 	var res struct {
-		Success bool             `json:"success"`
+		Success bool               `json:"success"`
 		Data    ARFReportsResponse `json:"data"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
@@ -366,10 +366,10 @@ func TestDMARCSentReportsScopedByOwnDomains(t *testing.T) {
 	state.seed(t, "dmarc_sent_reports", map[string]any{
 		"report_id": "w1@reporter.example:foreign.com", "reported_domain": "foreign.com",
 		"policy": "none", "record_count": 9, "status": "sent",
-		"document": "<feedback>foreign aggregate</feedback>",
+		"document":   "<feedback>foreign aggregate</feedback>",
 		"created_at": time.Date(2026, 11, 14, 6, 51, 0, 0, time.UTC),
 	})
-	o, _ := newReportObjectServer(t, state)
+	o := newReportObjectServer(t, state)
 
 	rec := doDMARCReq(t, o, http.MethodGet, "/workspaces/current/dmarc-reports", "")
 	if rec.Code != http.StatusOK {
@@ -408,14 +408,14 @@ func TestDomainSentReportsForeignDomainIs404(t *testing.T) {
 		"status": "sent", "record_count": 5,
 		"created_at": time.Date(2026, 11, 14, 6, 50, 0, 0, time.UTC),
 	})
-	o, _ := newReportObjectServer(t, state)
+	o := newReportObjectServer(t, state)
 
 	rec := doDMARCReq(t, o, http.MethodGet, "/workspaces/current/domains/10/sent-reports", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("own-domain view = %d: %s", rec.Code, rec.Body.String())
 	}
 	var res struct {
-		Success bool                     `json:"success"`
+		Success bool                      `json:"success"`
 		Data    DomainSentReportsResponse `json:"data"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {

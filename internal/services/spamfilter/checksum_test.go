@@ -97,11 +97,11 @@ func TestCheckClientFailOpen(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	for name, c := range map[string]*CheckClient{
-		"500":          NewCheckClient(srv.URL, time.Second),
-		"refused":      NewCheckClient("http://127.0.0.1:1/nope", time.Second),
-		"bad json":     NewCheckClient(mustSrv(t, "not json"), time.Second),
-		"nil client":   nil,
-		"empty url":    NewCheckClient("  ", time.Second),
+		"500":        NewCheckClient(srv.URL, time.Second),
+		"refused":    NewCheckClient("http://127.0.0.1:1/nope", time.Second),
+		"bad json":   NewCheckClient(mustSrv(t, "not json"), time.Second),
+		"nil client": nil,
+		"empty url":  NewCheckClient("  ", time.Second),
 	} {
 		reply, spam, err := c.Check(context.Background(), "body")
 		if err == nil && spam {

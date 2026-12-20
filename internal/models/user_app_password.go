@@ -30,13 +30,13 @@ import "time"
 // as the R-10 recovery codes); only the bcrypt digest is stored. A revoked
 // password (RevokedAt set) never authenticates again.
 type UserAppPassword struct {
-	ID          uint       `json:"id" gorm:"primaryKey"`
-	UserID      uint       `json:"user_id" gorm:"index;not null"`
-	Name        string     `json:"name" gorm:"not null;default:''"`
-	PasswordHash string    `json:"-" gorm:"not null"`
-	CreatedAt   time.Time  `json:"created_at"`
-	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
-	RevokedAt   *time.Time `json:"revoked_at,omitempty"`
+	ID           uint       `json:"id" gorm:"primaryKey"`
+	UserID       uint       `json:"user_id" gorm:"index;not null"`
+	Name         string     `json:"name" gorm:"not null;default:''"`
+	PasswordHash string     `json:"-" gorm:"not null"`
+	CreatedAt    time.Time  `json:"created_at"`
+	LastUsedAt   *time.Time `json:"last_used_at,omitempty"`
+	RevokedAt    *time.Time `json:"revoked_at,omitempty"`
 }
 
 // Active reports whether the app password may still authenticate.

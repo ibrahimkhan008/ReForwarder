@@ -35,7 +35,7 @@ import (
 // TestTokenizerAtomsQuotedAndParens — the line scanner's token shapes.
 func TestTokenizerAtomsQuotedAndParens(t *testing.T) {
 	lr := &lineReader{maxLiteral: 1024}
-	_, toks, litAtEnd, err := scanLine(`a1 LOGIN "user@x" "pass w\"d"`, lr)
+	toks, litAtEnd, err := scanLine(`a1 LOGIN "user@x" "pass w\"d"`, lr)
 	if err != nil || litAtEnd {
 		t.Fatalf("scan: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestTokenizerAtomsQuotedAndParens(t *testing.T) {
 // into one atom token including the spaces and parens.
 func TestTokenizerBodySectionFolding(t *testing.T) {
 	lr := &lineReader{maxLiteral: 1024}
-	_, toks, _, err := scanLine(`f1 1 BODY[HEADER.FIELDS (From To)]<0.10> UID`, lr)
+	toks, _, err := scanLine(`f1 1 BODY[HEADER.FIELDS (From To)]<0.10> UID`, lr)
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestTokenizerBodySectionFolding(t *testing.T) {
 func TestTokenizerUnterminatedErrors(t *testing.T) {
 	lr := &lineReader{maxLiteral: 1024}
 	for _, bad := range []string{`a1 "unterminated`, `a1 BODY[HEADER (broken)`, `a1 {12`} {
-		_, _, _, err := scanLine(bad, lr)
+		_, _, err := scanLine(bad, lr)
 		if err == nil {
 			t.Fatalf("input %q must error", bad)
 		}
@@ -395,7 +395,10 @@ func TestCmdLimiterSlidingWindow(t *testing.T) {
 // TestConnTrackerConcurrentCap — acquire/release keeps the per-IP cap exact.
 func TestConnTrackerConcurrentCap(t *testing.T) {
 	tr := newConnTracker(2)
-	if !tr.acquire("1.2.3.4") || !tr.acquire("1.2.3.4") {
+	if !tr.acquire("1.2.3.4") {
+		t.Fatal("first two acquires must pass")
+	}
+	if !tr.acquire("1.2.3.4") {
 		t.Fatal("first two acquires must pass")
 	}
 	if tr.acquire("1.2.3.4") {
@@ -411,7 +414,10 @@ func TestConnTrackerConcurrentCap(t *testing.T) {
 	tr.release("1.2.3.4")
 	tr.release("1.2.3.4")
 	tr.release("1.2.3.4") // over-release is safe
-	if !tr.acquire("1.2.3.4") || !tr.acquire("1.2.3.4") {
+	if !tr.acquire("1.2.3.4") {
+		t.Fatal("slots must be reusable after full release")
+	}
+	if !tr.acquire("1.2.3.4") {
 		t.Fatal("slots must be reusable after full release")
 	}
 }

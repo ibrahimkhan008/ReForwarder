@@ -79,7 +79,7 @@ func (s *sfState) insertsFor(table string) []sfInsert {
 func (s *sfState) tables() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out []string
+	out := make([]string, 0, len(s.inserts))
 	for _, ins := range s.inserts {
 		out = append(out, ins.table)
 	}

@@ -108,10 +108,10 @@ func (f *fakeMailstore) id() uint {
 	return f.nextID
 }
 
-func (f *fakeMailstore) seedMailbox(userID, workspaceID uint, name string, quotaBytes int64) *models.Mailbox {
+func (f *fakeMailstore) seedMailbox(userID uint, name string, quotaBytes int64) *models.Mailbox {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.createMailboxLocked(userID, workspaceID, name, quotaBytes)
+	return f.createMailboxLocked(userID, 0, name, quotaBytes)
 }
 
 func (f *fakeMailstore) createMailboxLocked(userID, workspaceID uint, name string, quotaBytes int64) *models.Mailbox {
@@ -510,12 +510,13 @@ func (m *memStaging) DeleteByUserAndHashes(userID uint, hashes []string) (int64,
 	return n, nil
 }
 
-func (m *memStaging) count(userID uint) int {
+// count counts the fixture user's staged rows (userID 7 across the tests).
+func (m *memStaging) count() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	n := 0
 	for k := range m.rows {
-		if strings.HasPrefix(k, fmt.Sprintf("%d|", userID)) {
+		if strings.HasPrefix(k, "7|") {
 			n++
 		}
 	}

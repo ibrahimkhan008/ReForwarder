@@ -48,15 +48,15 @@ func wsRef(id uint) *uint { return &id }
 
 func failedEmail() *models.Email {
 	return &models.Email{
-		ID:          7,
-		UUID:        "uuid-7",
-		UserID:      3,
-		WorkspaceID: wsRef(9),
-		Sender:      "alice@example.org",
-		Recipients:  []string{"dead@example.net"},
-		Subject:     "hello",
+		ID:           7,
+		UUID:         "uuid-7",
+		UserID:       3,
+		WorkspaceID:  wsRef(9),
+		Sender:       "alice@example.org",
+		Recipients:   []string{"dead@example.net"},
+		Subject:      "hello",
 		SMTPHostname: "mx.example.net",
-		HeadersJSON: `{"Message-ID":"<orig@example.org>"}`,
+		HeadersJSON:  `{"Message-ID":"<orig@example.org>"}`,
 	}
 }
 

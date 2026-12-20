@@ -106,10 +106,10 @@ func TestQueueDeadlineExpiredFinalizesAtClaim(t *testing.T) {
 	if got := state.statusOf("emails", 74); got != string(models.EmailStatusFailed) {
 		t.Fatalf("status = %v, want failed", got)
 	}
-	if got := state.stringOf("emails", 74, "error_message"); got != queue.ExpiryReason {
+	if got := state.stringOf(74); got != queue.ExpiryReason {
 		t.Fatalf("error_message = %q, want the expiry reason", got)
 	}
-	if n := state.countSelects("smtp_servers"); n != 0 {
+	if n := state.countSelects(); n != 0 {
 		t.Fatalf("smtp_servers selects = %d, want 0 (send path never entered)", n)
 	}
 }
@@ -140,10 +140,10 @@ func TestQueueDeadlineNotExpiredProceeds(t *testing.T) {
 
 	// The ordinary path ran: the server lookup happened and the no-server
 	// terminal failure is recorded — not the expiry reason.
-	if n := state.countSelects("smtp_servers"); n != 1 {
+	if n := state.countSelects(); n != 1 {
 		t.Fatalf("smtp_servers selects = %d, want 1 (send path entered)", n)
 	}
-	if got := state.stringOf("emails", 75, "error_message"); got == queue.ExpiryReason {
+	if got := state.stringOf(75); got == queue.ExpiryReason {
 		t.Fatal("future-deadline message was expired at claim, want the ordinary path")
 	}
 }
@@ -179,7 +179,7 @@ func TestQueueScheduleHoldReleasesTaskAtClaim(t *testing.T) {
 	if got := state.statusOf("emails", 71); got != string(models.EmailStatusQueued) {
 		t.Fatalf("status = %v, want queued (claim never ran)", got)
 	}
-	if n := state.countSelects("smtp_servers"); n != 0 {
+	if n := state.countSelects(); n != 0 {
 		t.Fatalf("smtp_servers selects = %d, want 0 (send path never entered)", n)
 	}
 }
@@ -213,10 +213,10 @@ func TestQueueScheduleExhaustedFinalizesAtClaim(t *testing.T) {
 	if got := state.statusOf("emails", 72); got != string(models.EmailStatusFailed) {
 		t.Fatalf("status = %v, want failed", got)
 	}
-	if got := state.stringOf("emails", 72, "error_message"); got != "per-recipient retry schedules exhausted" {
+	if got := state.stringOf(72); got != "per-recipient retry schedules exhausted" {
 		t.Fatalf("error_message = %q, want the schedule-exhausted reason", got)
 	}
-	if n := state.countSelects("smtp_servers"); n != 0 {
+	if n := state.countSelects(); n != 0 {
 		t.Fatalf("smtp_servers selects = %d, want 0 (send path never entered)", n)
 	}
 }
@@ -261,10 +261,10 @@ func TestQueueScheduleCampaignExemptProceeds(t *testing.T) {
 
 	// The consult was bypassed: the send path ran its server lookup and the
 	// ordinary "no SMTP server" terminal failure is recorded.
-	if n := state.countSelects("smtp_servers"); n != 1 {
+	if n := state.countSelects(); n != 1 {
 		t.Fatalf("smtp_servers selects = %d, want 1 (send path entered)", n)
 	}
-	if got := state.stringOf("emails", 73, "error_message"); got == "per-recipient retry schedules exhausted" {
+	if got := state.stringOf(73); got == "per-recipient retry schedules exhausted" {
 		t.Fatal("campaign mail was finalized by the schedule consult, want the ordinary path")
 	}
 }

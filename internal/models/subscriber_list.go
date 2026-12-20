@@ -75,16 +75,16 @@ type SubscriberList struct {
 	// starts pending and must be confirmed via the emailed /t/confirm/{token}
 	// link before it resolves into a campaign audience. Off (the default)
 	// keeps the historical immediate-subscribe behavior.
-	DoubleOptIn bool               `json:"double_opt_in" gorm:"default:false;not null"`
-	CreatedAt   time.Time          `json:"created_at"`
-	UpdatedAt   *time.Time         `json:"updated_at"`
-	User        User               `json:"-" gorm:"foreignKey:UserID"`
+	DoubleOptIn bool       `json:"double_opt_in" gorm:"default:false;not null"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   *time.Time `json:"updated_at"`
+	User        User       `json:"-" gorm:"foreignKey:UserID"`
 }
 
 type SubscriberListMember struct {
-	ID           uint      `json:"id" gorm:"primaryKey"`
-	ListID       uint      `json:"list_id" gorm:"uniqueIndex:idx_sublist_sub;not null"`
-	SubscriberID uint      `json:"subscriber_id" gorm:"uniqueIndex:idx_sublist_sub;not null;index"`
+	ID           uint `json:"id" gorm:"primaryKey"`
+	ListID       uint `json:"list_id" gorm:"uniqueIndex:idx_sublist_sub;not null"`
+	SubscriberID uint `json:"subscriber_id" gorm:"uniqueIndex:idx_sublist_sub;not null;index"`
 	// Status is the membership's consent state (RF-F075): pending until the
 	// subscriber confirms a DOI list's emailed token, confirmed otherwise.
 	// The default keeps every pre-DOI membership and insert site confirmed.

@@ -84,7 +84,7 @@ func (r *SubscribeRequest) validate() error {
 	if err != nil || u.Host == "" {
 		return fmt.Errorf("endpoint must be a valid push-service URL")
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname())) {
+	if u.Scheme != schemeHTTPS && (u.Scheme != schemeHTTP || !isLoopbackHost(u.Hostname())) {
 		return fmt.Errorf("endpoint must be an https push-service URL")
 	}
 	if r.Keys.P256DH == "" || r.Keys.Auth == "" {

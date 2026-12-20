@@ -37,8 +37,8 @@ import (
 
 const feedSecret = "rule-feed-test-secret"
 
-func signBody(secret string, body []byte) string {
-	mac := hmac.New(sha256.New, []byte(secret))
+func signBody(body []byte) string {
+	mac := hmac.New(sha256.New, []byte(feedSecret))
 	mac.Write(body)
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
@@ -59,7 +59,7 @@ func TestRuleFeedRefreshVerifiesAndSwaps(t *testing.T) {
 		{"field": "subject", "operator": "contains", "value": "wire transfer", "weight": 2.0, "tag": "wire"},
 		{"field": "from", "operator": "ends_with", "value": "@spammy.example", "weight": 1.5, "tag": "spammy-from"}
 	]}`
-	srv := feedServer(t, body, signBody(feedSecret, []byte(body)), http.StatusOK)
+	srv := feedServer(t, body, signBody([]byte(body)), http.StatusOK)
 
 	f := NewRuleFeed(srv.URL, feedSecret)
 	if !f.Enabled() {
@@ -79,7 +79,7 @@ func TestRuleFeedRefreshVerifiesAndSwaps(t *testing.T) {
 
 func TestRuleFeedFailOpen(t *testing.T) {
 	good := `{"rules": [{"field": "subject", "operator": "contains", "value": "wire transfer", "weight": 2.0, "tag": "wire"}]}`
-	srv := feedServer(t, good, signBody(feedSecret, []byte(good)), http.StatusOK)
+	srv := feedServer(t, good, signBody([]byte(good)), http.StatusOK)
 
 	f := NewRuleFeed(srv.URL, feedSecret)
 	if _, err := f.Refresh(context.Background()); err != nil {
@@ -97,10 +97,10 @@ func TestRuleFeedFailOpen(t *testing.T) {
 	}{
 		{"bad signature", good, "sha256=" + hexEncode([]byte("wrong")), http.StatusOK},
 		{"missing signature", good, "", http.StatusOK},
-		{"broken json", `{"rules": [`, signBody(feedSecret, []byte(`{"rules": [`)), http.StatusOK},
-		{"server error", good, signBody(feedSecret, []byte(good)), http.StatusInternalServerError},
+		{"broken json", `{"rules": [`, signBody([]byte(`{"rules": [`)), http.StatusOK},
+		{"server error", good, signBody([]byte(good)), http.StatusInternalServerError},
 		{"rule over cap", `{"rules": [{"field": "nope", "operator": "contains", "value": "x", "weight": 1, "tag": "t"}]}`,
-			signBody(feedSecret, []byte(`{"rules": [{"field": "nope", "operator": "contains", "value": "x", "weight": 1, "tag": "t"}]}`)), http.StatusOK},
+			signBody([]byte(`{"rules": [{"field": "nope", "operator": "contains", "value": "x", "weight": 1, "tag": "t"}]}`)), http.StatusOK},
 	}
 	for _, tc := range cases {
 		srv2 := feedServer(t, tc.body, tc.sig, tc.code)

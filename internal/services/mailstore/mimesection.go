@@ -49,7 +49,20 @@ import (
 // A section that does not exist yields an empty result, not an error — the
 // IMAP response for a missing section is an empty/NIL section.
 
-const lineEnding = "\r\n"
+const (
+	lineEnding = "\r\n"
+
+	// IMAP BODY section terminal keywords (sectionSpec.Terminal values).
+	termText         = "TEXT"
+	termHeader       = "HEADER"
+	termMIME         = "MIME"
+	termHeaderFields = "HEADER.FIELDS"
+	termHeaderNot    = "HEADER.FIELDS.NOT"
+
+	// mimeTextPlain is the default media type when Content-Type is missing
+	// or unparseable (RFC 2045).
+	mimeTextPlain = "text/plain"
+)
 
 // mimeEntity is one entity of the MIME tree: the full raw bytes plus the
 // header/body split. isMsg marks entities the HEADER/TEXT specifiers apply to
@@ -196,11 +209,11 @@ func headerFieldLines(header []byte, want []string, not bool) []byte {
 func (e *mimeEntity) contentType() (mediaType string, params map[string]string) {
 	h := headerValue(e.header, "content-type")
 	if h == "" {
-		return "text/plain", nil
+		return mimeTextPlain, nil
 	}
 	mt, params, err := mime.ParseMediaType(h)
 	if err != nil {
-		return "text/plain", nil
+		return mimeTextPlain, nil
 	}
 	return mt, params
 }
@@ -317,7 +330,7 @@ func parseSectionSpec(spec string) (sectionSpec, bool) {
 	if i == 0 {
 		// No leading numeric path: the whole spec is a terminal on the message.
 		term := strings.ToUpper(spec)
-		if !isTerminalKeyword(term) || term == "MIME" {
+		if !isTerminalKeyword(term) || term == termMIME {
 			// MIME applies to parts only — a bare "MIME" is malformed.
 			return out, false
 		}
@@ -338,7 +351,7 @@ func parseSectionSpec(spec string) (sectionSpec, bool) {
 
 func isTerminalKeyword(t string) bool {
 	switch t {
-	case "HEADER", "TEXT", "MIME", "HEADER.FIELDS", "HEADER.FIELDS.NOT":
+	case termText, termHeader, termMIME, termHeaderFields, termHeaderNot:
 		return true
 	}
 	return false
@@ -385,26 +398,26 @@ func locateSection(raw []byte, spec sectionSpec) ([]byte, bool) {
 	switch spec.Terminal {
 	case "":
 		return cur.raw, true
-	case "MIME":
+	case termMIME:
 		if cur.header == nil {
 			return nil, false
 		}
 		return cur.header, true
-	case "HEADER":
+	case termHeader:
 		if !cur.isMsg {
 			return nil, false
 		}
 		return cur.header, true
-	case "TEXT":
+	case termText:
 		if !cur.isMsg {
 			return nil, false
 		}
 		return cur.body, true
-	case "HEADER.FIELDS", "HEADER.FIELDS.NOT":
+	case termHeaderFields, termHeaderNot:
 		if !cur.isMsg {
 			return nil, false
 		}
-		return headerFieldLines(cur.header, spec.Fields, spec.Terminal == "HEADER.FIELDS.NOT"), true
+		return headerFieldLines(cur.header, spec.Fields, spec.Terminal == termHeaderNot), true
 	}
 	return nil, false
 }
@@ -414,13 +427,13 @@ func terminalSection(e *mimeEntity, spec sectionSpec) ([]byte, bool) {
 	switch spec.Terminal {
 	case "":
 		return e.raw, true
-	case "HEADER":
+	case termHeader:
 		return e.header, true
-	case "TEXT":
+	case termText:
 		return e.body, true
-	case "HEADER.FIELDS", "HEADER.FIELDS.NOT":
-		return headerFieldLines(e.header, spec.Fields, spec.Terminal == "HEADER.FIELDS.NOT"), true
-	case "MIME":
+	case termHeaderFields, termHeaderNot:
+		return headerFieldLines(e.header, spec.Fields, spec.Terminal == termHeaderNot), true
+	case termMIME:
 		// MIME applies to parts, not to the whole message.
 		return nil, false
 	}

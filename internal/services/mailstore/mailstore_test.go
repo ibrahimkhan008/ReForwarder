@@ -311,11 +311,10 @@ func TestFlagCASUnconditionalAndClear(t *testing.T) {
 	if err != nil {
 		t.Fatalf("append: %v", err)
 	}
-	r, err := svc.SetFlags(aliceID, 0, FlagsUpdate{MessageID: res.MessageID, Set: models.FlagSeen | models.FlagFlagged})
-	if err != nil {
+	if _, err := svc.SetFlags(aliceID, 0, FlagsUpdate{MessageID: res.MessageID, Set: models.FlagSeen | models.FlagFlagged}); err != nil {
 		t.Fatalf("unconditional store: %v", err)
 	}
-	r, err = svc.SetFlags(aliceID, 0, FlagsUpdate{MessageID: res.MessageID, Clear: models.FlagFlagged})
+	r, err := svc.SetFlags(aliceID, 0, FlagsUpdate{MessageID: res.MessageID, Clear: models.FlagFlagged})
 	if err != nil {
 		t.Fatalf("clear store: %v", err)
 	}

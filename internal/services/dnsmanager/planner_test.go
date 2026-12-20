@@ -26,11 +26,11 @@ import (
 	"github.com/goposta/posta/internal/models"
 )
 
-func planDomain(name string, verified bool) *models.Domain {
+func planDomain(verified bool) *models.Domain {
 	d := &models.Domain{
 		ID:                7,
 		UserID:            3,
-		Domain:            name,
+		Domain:            "example.com",
 		VerificationToken: "tok-123",
 	}
 	d.OwnershipVerified = verified
@@ -49,7 +49,7 @@ func planKinds(plan []PlannedRecord) map[string]DNSRecordSpec {
 // plans ALL SIX record kinds the ask names — verification, SPF, DKIM, DMARC,
 // MX and return-path — each with its expected identity.
 func TestPlanProducesAllSixRecordKindsForVerifiedDomain(t *testing.T) {
-	plan := Plan(planDomain("example.com", true), "", PlanOptions{
+	plan := Plan(planDomain(true), "", PlanOptions{
 		MailHost:           "mail.example.net",
 		IncludeMailRouting: true,
 	})
@@ -99,7 +99,7 @@ func kindList(plan []PlannedRecord) []string {
 // Mail routing is opt-in: with the flag off the plan stays at the four
 // deliverability records and never redirects the domain's mail receipt.
 func TestPlanOmitsMailRoutingUnlessOptedIn(t *testing.T) {
-	plan := Plan(planDomain("example.com", true), "", PlanOptions{MailHost: "mail.example.net"})
+	plan := Plan(planDomain(true), "", PlanOptions{MailHost: "mail.example.net"})
 	kinds := planKinds(plan)
 	if _, ok := kinds[RecordKindMX]; ok {
 		t.Fatal("MX must not be planned without the mail-routing opt-in")
@@ -115,7 +115,7 @@ func TestPlanOmitsMailRoutingUnlessOptedIn(t *testing.T) {
 // Fail-closed (ADR-008 decision 2): an unverified domain never gets MX or
 // return-path records planned, even with routing enabled.
 func TestPlanOmitsMailRoutingForUnverifiedDomain(t *testing.T) {
-	plan := Plan(planDomain("example.com", false), "", PlanOptions{
+	plan := Plan(planDomain(false), "", PlanOptions{
 		MailHost:           "mail.example.net",
 		IncludeMailRouting: true,
 	})
@@ -136,7 +136,7 @@ func TestPlanOmitsMailRoutingForUnverifiedDomain(t *testing.T) {
 // Mail routing with no configured mail host produces no routing records (the
 // publish path surfaces ErrMailHostMissing when the operator asked for them).
 func TestPlanOmitsMailRoutingWithoutMailHost(t *testing.T) {
-	plan := Plan(planDomain("example.com", true), "", PlanOptions{IncludeMailRouting: true})
+	plan := Plan(planDomain(true), "", PlanOptions{IncludeMailRouting: true})
 	kinds := planKinds(plan)
 	if _, ok := kinds[RecordKindMX]; ok {
 		t.Fatal("MX must not be planned without a mail host")
@@ -147,7 +147,7 @@ func TestPlanOmitsMailRoutingWithoutMailHost(t *testing.T) {
 // when a key TXT value is supplied the plan publishes the selector record as
 // TXT with the key's public material.
 func TestPlanUsesManagedDKIMKeyWhenSupplied(t *testing.T) {
-	plan := Plan(planDomain("example.com", true), "v=DKIM1; h=sha256; k=rsa; p=MIIB", PlanOptions{})
+	plan := Plan(planDomain(true), "v=DKIM1; h=sha256; k=rsa; p=MIIB", PlanOptions{})
 	kinds := planKinds(plan)
 	dkim := kinds[RecordKindDKIM]
 	if dkim.Type != "TXT" || dkim.Name != "posta._domainkey.example.com" {
@@ -161,7 +161,7 @@ func TestPlanUsesManagedDKIMKeyWhenSupplied(t *testing.T) {
 // Without a managed key the plan falls back to the legacy upstream CNAME the
 // manual flow documents (domain.RequiredRecords).
 func TestPlanFallsBackToLegacyDKIMCNAME(t *testing.T) {
-	plan := Plan(planDomain("example.com", true), "", PlanOptions{})
+	plan := Plan(planDomain(true), "", PlanOptions{})
 	kinds := planKinds(plan)
 	dkim := kinds[RecordKindDKIM]
 	if dkim.Type != "CNAME" || dkim.Name != "posta._domainkey.example.com" ||
@@ -172,7 +172,7 @@ func TestPlanFallsBackToLegacyDKIMCNAME(t *testing.T) {
 
 // Every planned record carries the recoverable default TTL.
 func TestPlanStampsDefaultTTL(t *testing.T) {
-	plan := Plan(planDomain("example.com", true), "", PlanOptions{
+	plan := Plan(planDomain(true), "", PlanOptions{
 		MailHost:           "mail.example.net",
 		IncludeMailRouting: true,
 	})
@@ -185,7 +185,7 @@ func TestPlanStampsDefaultTTL(t *testing.T) {
 
 // A custom bounce prefix is honored on the return-path record.
 func TestPlanHonorsCustomBouncePrefix(t *testing.T) {
-	plan := Plan(planDomain("example.com", true), "", PlanOptions{
+	plan := Plan(planDomain(true), "", PlanOptions{
 		MailHost:           "mail.example.net",
 		IncludeMailRouting: true,
 		BouncePrefix:       "bnc",

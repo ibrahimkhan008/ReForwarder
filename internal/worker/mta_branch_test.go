@@ -181,10 +181,10 @@ func (r *recordingAttempts) count() int {
 }
 
 // seedDirectEmail seeds an email row addressed from the fixture sender domain.
-func seedDirectEmail(t *testing.T, s *claimState, id int64, status models.EmailStatus) {
+func seedDirectEmail(t *testing.T, s *claimState, id int64) {
 	t.Helper()
 	s.insert("emails", map[string]any{
-		"id": id, "status": status, "retry_count": int64(0),
+		"id": id, "status": models.EmailStatusQueued, "retry_count": int64(0),
 		"user_id": int64(7), "sender": "sender@example.com",
 		"recipients": "{rcpt@example.com}", "subject": "direct branch test",
 		"created_at": time.Now(), "updated_at": time.Now(),
@@ -234,7 +234,7 @@ func directHandler(t *testing.T, state *claimState, mx *branchMX, rec *recording
 // status sent, durable delivered attempt row, MX saw the envelope.
 func TestDirectModeDeliveryHappyPathViaWorker(t *testing.T) {
 	state := newClaimState()
-	seedDirectEmail(t, state, 71, models.EmailStatusQueued)
+	seedDirectEmail(t, state, 71)
 	seedFixtureDomain(t, state, models.DeliveryModeDirect, true)
 	mx := startBranchMX(t)
 	rec := &recordingAttempts{}
@@ -273,7 +273,7 @@ func TestDirectModeDeliveryHappyPathViaWorker(t *testing.T) {
 // loses the claim and never re-enters the MX.
 func TestDirectModeDuplicateDeliveryDeliversOnce(t *testing.T) {
 	state := newClaimState()
-	seedDirectEmail(t, state, 72, models.EmailStatusQueued)
+	seedDirectEmail(t, state, 72)
 	seedFixtureDomain(t, state, models.DeliveryModeDirect, true)
 	mx := startBranchMX(t)
 	rec := &recordingAttempts{}
@@ -316,7 +316,7 @@ func TestDirectModeTransientThrottleReenqueues(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := newClaimState()
-			seedDirectEmail(t, state, 73, models.EmailStatusQueued)
+			seedDirectEmail(t, state, 73)
 			seedFixtureDomain(t, state, models.DeliveryModeDirect, true)
 			mx := startBranchMX(t)
 			mx.mu.Lock()
@@ -335,7 +335,7 @@ func TestDirectModeTransientThrottleReenqueues(t *testing.T) {
 			if got := state.statusOf("emails", 73); got != string(models.EmailStatusFailed) {
 				t.Fatalf("status = %v, want failed", got)
 			}
-			if got := state.intOf("emails", 73, "retry_count"); got != 1 {
+			if got := state.intOf(73); got != 1 {
 				t.Fatalf("retry_count = %d, want 1", got)
 			}
 			rows := rec.all()
@@ -352,7 +352,7 @@ func TestDirectModeTransientThrottleReenqueues(t *testing.T) {
 // chain (auto-suppress on) finalizes the email with no asynq retry.
 func TestDirectModePermanent550SuppressesWithoutRetry(t *testing.T) {
 	state := newClaimState()
-	seedDirectEmail(t, state, 74, models.EmailStatusQueued)
+	seedDirectEmail(t, state, 74)
 	seedFixtureDomain(t, state, models.DeliveryModeDirect, true)
 	mx := startBranchMX(t)
 	mx.mu.Lock()
@@ -371,7 +371,7 @@ func TestDirectModePermanent550SuppressesWithoutRetry(t *testing.T) {
 	if got := state.statusOf("emails", 74); got != string(models.EmailStatusFailed) {
 		t.Fatalf("status = %v, want failed", got)
 	}
-	if got := state.intOf("emails", 74, "retry_count"); got != 0 {
+	if got := state.intOf(74); got != 0 {
 		t.Fatalf("retry_count = %d, want 0 (permanent path does not retry)", got)
 	}
 	rows := rec.all()
@@ -394,7 +394,7 @@ func TestRelayModeUnchangedForRelayDomains(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := newClaimState()
-			seedDirectEmail(t, state, 75, models.EmailStatusQueued)
+			seedDirectEmail(t, state, 75)
 			if tc.seedDomain {
 				seedFixtureDomain(t, state, tc.mode, false)
 			}
@@ -412,7 +412,7 @@ func TestRelayModeUnchangedForRelayDomains(t *testing.T) {
 			if got := state.statusOf("emails", 75); got != string(models.EmailStatusFailed) {
 				t.Fatalf("status = %v, want failed (no SMTP server configured)", got)
 			}
-			if n := state.countSelects("smtp_servers"); n != 1 {
+			if n := state.countSelects(); n != 1 {
 				t.Fatalf("smtp_servers selects = %d, want 1 (relay server selection ran)", n)
 			}
 			if mx.sessionCount() != 0 {
@@ -430,7 +430,7 @@ func TestRelayModeUnchangedForRelayDomains(t *testing.T) {
 // to the relay silently.
 func TestDirectModeFailsClosedWithoutExecutor(t *testing.T) {
 	state := newClaimState()
-	seedDirectEmail(t, state, 76, models.EmailStatusQueued)
+	seedDirectEmail(t, state, 76)
 	seedFixtureDomain(t, state, models.DeliveryModeDirect, true)
 	mx := startBranchMX(t)
 	rec := &recordingAttempts{}

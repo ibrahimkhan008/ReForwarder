@@ -63,7 +63,7 @@ func (s *Service) SetFlags(userID, workspaceID uint, up FlagsUpdate) (*FlagsResu
 	var evFolder, evMsgID uint
 	var evUID uint32
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		m, _, _, err := s.resolveMessage(tx, up.MessageID, userID, workspaceID)
+		m, _, err := s.resolveMessage(tx, up.MessageID, userID, workspaceID)
 		if err != nil {
 			return err
 		}
@@ -71,7 +71,7 @@ func (s *Service) SetFlags(userID, workspaceID uint, up FlagsUpdate) (*FlagsResu
 		evMsgID = m.ID
 		evUID = m.UID
 		newFlags := (m.Flags | up.Set) &^ up.Clear
-		modSeq := m.ModSeq
+		var modSeq uint64
 		if up.ExpectedModSeq != 0 {
 			// Claim a fresh mod-sequence first; monotonicity holds even when
 			// the CAS below loses (an allocated value may go unused).

@@ -128,5 +128,3 @@ func srsSignature(secret, local, host string) string {
 	mac.Write([]byte(local + "@" + host))
 	return hex.EncodeToString(mac.Sum(nil))[:srsSigHexLen]
 }
-
-

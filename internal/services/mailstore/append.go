@@ -400,7 +400,7 @@ func stripHTMLTags(html string) string {
 func (s *Service) CopyMessage(messageID, targetFolderID, userID, workspaceID uint) (*AppendResult, error) {
 	var result AppendResult
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		m, _, mb, err := s.resolveMessage(tx, messageID, userID, workspaceID)
+		m, mb, err := s.resolveMessage(tx, messageID, userID, workspaceID)
 		if err != nil {
 			return err
 		}
@@ -475,7 +475,7 @@ func (s *Service) MoveMessage(messageID, targetFolderID, userID, workspaceID uin
 	var result AppendResult
 	var movedFrom AppendResult
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		m, _, mb, err := s.resolveMessage(tx, messageID, userID, workspaceID)
+		m, mb, err := s.resolveMessage(tx, messageID, userID, workspaceID)
 		if err != nil {
 			return err
 		}
@@ -522,10 +522,10 @@ func (s *Service) MoveMessage(messageID, targetFolderID, userID, workspaceID uin
 		ModSeq:    result.ModSeq,
 	})
 	s.notifyChange(ChangeEvent{
-		FolderID:  movedFrom.FolderID,
-		Kind:      KindExpunge,
-		MessageID: result.MessageID,
-		UID:       movedFrom.UID,
+		FolderID:     movedFrom.FolderID,
+		Kind:         KindExpunge,
+		MessageID:    result.MessageID,
+		UID:          movedFrom.UID,
 		ExpungedUIDs: []uint32{movedFrom.UID},
 	})
 	return &result, nil

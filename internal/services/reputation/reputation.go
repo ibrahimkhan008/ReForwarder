@@ -41,8 +41,8 @@ import (
 	"time"
 
 	"github.com/goposta/posta/internal/models"
-	"github.com/goposta/posta/internal/storage/repositories"
 	"github.com/goposta/posta/internal/services/warmup"
+	"github.com/goposta/posta/internal/storage/repositories"
 	"gorm.io/gorm"
 )
 
@@ -60,13 +60,13 @@ const (
 // guidance (~2% bounces healthy, ~0.1% complaints healthy; well above that
 // is trouble).
 const (
-	poorBounceRatePct      = 8.0
-	warnBounceRatePct      = 3.0
-	poorComplaintRatePct   = 0.5
-	warnComplaintRatePct   = 0.2
-	poorHardFailRatePct    = 10.0
-	warnHardFailRatePct    = 5.0
-	warnDeferredRatePct    = 20.0
+	poorBounceRatePct    = 8.0
+	warnBounceRatePct    = 3.0
+	poorComplaintRatePct = 0.5
+	warnComplaintRatePct = 0.2
+	poorHardFailRatePct  = 10.0
+	warnHardFailRatePct  = 5.0
+	warnDeferredRatePct  = 20.0
 )
 
 // DefaultReportWindow is the reputation lookback when a caller does not name
@@ -357,7 +357,7 @@ func aggregateWindow(from, to time.Time, attempts []AttemptOutcomeRow, events []
 		days = append(days, d)
 	}
 	sort.Slice(days, func(i, j int) bool { return days[i].Before(days[j]) })
-	var out []models.IPReputationRollup
+	out := make([]models.IPReputationRollup, 0, len(days))
 	for _, d := range days {
 		b := buckets[d]
 		out = append(out, AggregateDay(d, b.attempts, b.events)...)
@@ -382,24 +382,24 @@ type DayPoint struct {
 // IPReputation is the per-source-IP reputation view for one recipient domain
 // over the report window.
 type IPReputation struct {
-	IP          string     `json:"ip"`
-	Domain      string     `json:"domain"`
-	Attempts    int64      `json:"attempts"`
-	Delivered   int64      `json:"delivered"`
-	Transient   int64      `json:"transient"`
-	Permanent   int64      `json:"permanent"`
-	Deferred    int64      `json:"deferred"`
-	DNSFailure  int64      `json:"dns_failure"`
-	Refused     int64      `json:"refused"`
-	Sent        int64      `json:"sent"`
-	Bounced     int64      `json:"bounced"`
-	Complained  int64      `json:"complained"`
-	BounceRate  float64    `json:"bounce_rate"`     // percent of sent (recipient events)
-	ComplaintRate float64  `json:"complaint_rate"`  // percent of sent
-	HardFailRate  float64  `json:"hard_fail_rate"`  // percent of attempts (transport 5xx)
-	DeferredRate  float64  `json:"deferred_rate"`   // percent of attempts
-	Grade       string     `json:"grade"`
-	Trend       []DayPoint `json:"trend"`
+	IP            string     `json:"ip"`
+	Domain        string     `json:"domain"`
+	Attempts      int64      `json:"attempts"`
+	Delivered     int64      `json:"delivered"`
+	Transient     int64      `json:"transient"`
+	Permanent     int64      `json:"permanent"`
+	Deferred      int64      `json:"deferred"`
+	DNSFailure    int64      `json:"dns_failure"`
+	Refused       int64      `json:"refused"`
+	Sent          int64      `json:"sent"`
+	Bounced       int64      `json:"bounced"`
+	Complained    int64      `json:"complained"`
+	BounceRate    float64    `json:"bounce_rate"`    // percent of sent (recipient events)
+	ComplaintRate float64    `json:"complaint_rate"` // percent of sent
+	HardFailRate  float64    `json:"hard_fail_rate"` // percent of attempts (transport 5xx)
+	DeferredRate  float64    `json:"deferred_rate"`  // percent of attempts
+	Grade         string     `json:"grade"`
+	Trend         []DayPoint `json:"trend"`
 }
 
 // DomainReport is the reputation surface for one sender domain.
@@ -464,8 +464,8 @@ func BuildDomainReport(domain string, window time.Duration, since, generatedAt t
 
 	// Transport rows group per source IP.
 	type ipAgg struct {
-		rep   IPReputation
-		days  map[time.Time]*IPReputation
+		rep  IPReputation
+		days map[time.Time]*IPReputation
 	}
 	byIP := map[string]*ipAgg{}
 	for i := range rows {
@@ -584,7 +584,7 @@ func ratePct(part, total int64) float64 {
 type PoolView struct {
 	PoolID      uint     `json:"pool_id"`
 	Name        string   `json:"name"`
-	Scope       string   `json:"scope"`        // shared | workspace
+	Scope       string   `json:"scope"` // shared | workspace
 	Strategy    string   `json:"strategy"`
 	MemberIPs   []string `json:"member_ips"`   // enabled members (the selection candidates)
 	MemberCount int      `json:"member_count"` // all members, enabled or not

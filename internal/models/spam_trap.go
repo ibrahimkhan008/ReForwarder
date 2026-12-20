@@ -37,7 +37,7 @@ type SpamTrap struct {
 	// DomainName is the receiving hosted domain the trap address sits on.
 	DomainName string `json:"domain_name" gorm:"size:255;not null;uniqueIndex:idx_spam_traps_domain_local"`
 	// LocalPart is the trap's local part (lowercased at write time).
-	LocalPart  string    `json:"local_part" gorm:"size:255;not null;uniqueIndex:idx_spam_traps_domain_local"`
-	Note       string    `json:"note" gorm:"size:255"`
-	CreatedAt  time.Time `json:"created_at"`
+	LocalPart string    `json:"local_part" gorm:"size:255;not null;uniqueIndex:idx_spam_traps_domain_local"`
+	Note      string    `json:"note" gorm:"size:255"`
+	CreatedAt time.Time `json:"created_at"`
 }

@@ -73,6 +73,10 @@ func EvaluateFilterRules(conditions []models.FilterRule, sub *models.Subscriber,
 // support degrades to closed), and an unparsable id is a non-match.
 const FieldInSegment = "in_segment"
 
+// fieldStatus is the whitelisted direct subscriber column shared by the
+// in-memory evaluator, the SQL filter-rule builder, and the segment validator.
+const fieldStatus = "status"
+
 // EvaluateFilterRuleSet AND-combines a condition set with the R-14 in_segment
 // handling (moved verbatim from automation's evaluateConditionSet): in_segment
 // rules resolve through segmentChecker; every other rule goes through
@@ -102,7 +106,7 @@ func evaluateFilterRule(rule models.FilterRule, sub *models.Subscriber, listChec
 		return compareStringField(sub.Email, rule.Operator, rule.Value)
 	case "name":
 		return compareStringField(sub.Name, rule.Operator, rule.Value)
-	case "status":
+	case fieldStatus:
 		return compareStringField(string(sub.Status), rule.Operator, rule.Value)
 	case "in_list":
 		id, ok := CoerceUint(rule.Value)
@@ -120,11 +124,11 @@ func evaluateFilterRule(rule models.FilterRule, sub *models.Subscriber, listChec
 // compareStringField applies the direct-field operators to a string value.
 func compareStringField(fieldValue, operator string, value any) bool {
 	switch operator {
-	case "equals":
+	case opEquals:
 		return fieldValue == CoerceString(value)
-	case "not_equals":
+	case opNotEquals:
 		return fieldValue != CoerceString(value)
-	case "contains":
+	case opContains:
 		return strings.Contains(strings.ToLower(fieldValue), strings.ToLower(CoerceString(value)))
 	default:
 		return false
@@ -142,11 +146,11 @@ func matchCustomField(rule models.FilterRule, sub *models.Subscriber) bool {
 		return present && raw != nil
 	case "not_exists":
 		return !present || raw == nil
-	case "equals":
+	case opEquals:
 		return present && CoerceString(raw) == CoerceString(rule.Value)
-	case "not_equals":
+	case opNotEquals:
 		return present && CoerceString(raw) != CoerceString(rule.Value)
-	case "contains":
+	case opContains:
 		return present && strings.Contains(strings.ToLower(CoerceString(raw)), strings.ToLower(CoerceString(rule.Value)))
 	default:
 		return false

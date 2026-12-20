@@ -88,10 +88,10 @@ type Weights struct {
 	SubjectSpamKeywordMax       float64 // the keyword contribution's cap
 
 	// HTML-ratio analyzer (SF-39): HTML-only / HTML-dominated bodies.
-	HTMLTextMissing   float64 // HTML ≥ min bytes with no text part
-	HTMLRatioHigh     float64 // ratio ≥ threshold with the minimum size
+	HTMLTextMissing    float64 // HTML ≥ min bytes with no text part
+	HTMLRatioHigh      float64 // ratio ≥ threshold with the minimum size
 	HTMLRatioThreshold float64
-	HTMLRatioMinBytes int
+	HTMLRatioMinBytes  int
 
 	// Distributed-checksum analyzer (SF-42, ADR-006 amendment): the
 	// community lookup fired (count > wl_count).
@@ -252,6 +252,14 @@ func (s *RulesScorer) Disposition(score float64) Disposition {
 	}
 }
 
+// verdictFail / verdictTempError / verdictPermError are the SPF/DKIM/DMARC
+// verdict values the persisted auth results carry.
+const (
+	verdictFail      = "fail"
+	verdictTempError = "temperror"
+	verdictPermError = "permerror"
+)
+
 // scoreAuth applies the persisted SPF/DKIM/DMARC verdicts. "none"/"" abstain.
 func (s *RulesScorer) scoreAuth(msg *Message, acc *ReasonAccumulator) float64 {
 	var score float64
@@ -259,31 +267,31 @@ func (s *RulesScorer) scoreAuth(msg *Message, acc *ReasonAccumulator) float64 {
 	auth := msg.Auth
 
 	switch strings.ToLower(auth.SPF) {
-	case "fail":
+	case verdictFail:
 		score += w.SPFFail
 		acc.Add("spf_fail")
 	case "softfail":
 		score += w.SPFSoftFail
 		acc.Add("spf_softfail")
-	case "temperror":
+	case verdictTempError:
 		score += w.SPFTempError
 		acc.Add("spf_temperror")
-	case "permerror":
+	case verdictPermError:
 		score += w.SPFPermError
 		acc.Add("spf_permerror")
 	}
 
 	switch strings.ToLower(auth.DKIM) {
-	case "fail":
+	case verdictFail:
 		score += w.DKIMFail
 		acc.Add("dkim_fail")
-	case "temperror", "permerror":
+	case verdictTempError, verdictPermError:
 		score += w.DKIMError
 		acc.Add("dkim_" + strings.ToLower(auth.DKIM))
 	}
 
 	switch strings.ToLower(auth.DMARC) {
-	case "fail":
+	case verdictFail:
 		score += w.DMARCFail
 		acc.Add("dmarc_fail")
 		switch strings.ToLower(auth.DMARCDisposition) {
@@ -291,7 +299,7 @@ func (s *RulesScorer) scoreAuth(msg *Message, acc *ReasonAccumulator) float64 {
 			score += w.DMARCFailedPolicy
 			acc.Add("dmarc_policy_enforced")
 		}
-	case "temperror", "permerror":
+	case verdictTempError, verdictPermError:
 		score += w.AuthTempError
 		acc.Add("dmarc_" + strings.ToLower(auth.DMARC))
 	}

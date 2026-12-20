@@ -49,19 +49,19 @@ import (
 // protocol responses; the service never returns ambiguous bare errors for
 // expected outcomes.
 var (
-	ErrMailboxNotFound   = errors.New("mailstore: mailbox not found")
-	ErrFolderNotFound    = errors.New("mailstore: folder not found")
-	ErrMessageNotFound   = errors.New("mailstore: message not found")
-	ErrMailboxInactive   = errors.New("mailstore: mailbox is not active")
-	ErrFolderExists      = errors.New("mailstore: folder already exists")
-	ErrFolderImmutable   = errors.New("mailstore: INBOX cannot be renamed or deleted")
-	ErrNotMailboxOwner   = errors.New("mailstore: mailbox belongs to another user")
-	ErrQuotaExceeded     = errors.New("mailstore: mailbox quota exceeded")
-	ErrFlagConflict      = errors.New("mailstore: flag store conflict (message changed since last seen)")
-	ErrSearchUnavailable = errors.New("mailstore: full-text search not available")
+	ErrMailboxNotFound    = errors.New("mailstore: mailbox not found")
+	ErrFolderNotFound     = errors.New("mailstore: folder not found")
+	ErrMessageNotFound    = errors.New("mailstore: message not found")
+	ErrMailboxInactive    = errors.New("mailstore: mailbox is not active")
+	ErrFolderExists       = errors.New("mailstore: folder already exists")
+	ErrFolderImmutable    = errors.New("mailstore: INBOX cannot be renamed or deleted")
+	ErrNotMailboxOwner    = errors.New("mailstore: mailbox belongs to another user")
+	ErrQuotaExceeded      = errors.New("mailstore: mailbox quota exceeded")
+	ErrFlagConflict       = errors.New("mailstore: flag store conflict (message changed since last seen)")
+	ErrSearchUnavailable  = errors.New("mailstore: full-text search not available")
 	ErrSearchQueryTooLong = errors.New("mailstore: search query too long")
-	ErrBlobCorrupt       = errors.New("mailstore: stored blob failed integrity check")
-	ErrEmptyMessage      = errors.New("mailstore: refusing to store an empty message")
+	ErrBlobCorrupt        = errors.New("mailstore: stored blob failed integrity check")
+	ErrEmptyMessage       = errors.New("mailstore: refusing to store an empty message")
 )
 
 // BlobRef is the content address of one stored content item. Hash is the

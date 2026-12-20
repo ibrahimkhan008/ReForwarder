@@ -45,6 +45,10 @@ const DefaultTTL = 300
 // ReturnPathPrefix is the subdomain the bounce (VERP) mail rides.
 const ReturnPathPrefix = "bounce"
 
+// recordTypeTXT is the DNS record type of the planner's verification, SPF,
+// DKIM and DMARC records.
+const recordTypeTXT = "TXT"
+
 // PlanOptions tunes the planner from deployment configuration.
 type PlanOptions struct {
 	// MailHost is the FQDN inbound mail lands at (POSTA_DNS_MAIL_HOST); it is
@@ -76,7 +80,7 @@ func Plan(d *models.Domain, dkimTXT string, opts PlanOptions) []PlannedRecord {
 		{
 			Kind: RecordKindVerification,
 			Record: DNSRecordSpec{
-				Type:  "TXT",
+				Type:  recordTypeTXT,
 				Name:  domain,
 				Value: "posta-verification=" + d.VerificationToken,
 				TTL:   DefaultTTL,
@@ -87,7 +91,7 @@ func Plan(d *models.Domain, dkimTXT string, opts PlanOptions) []PlannedRecord {
 			// checks for a v=spf1 TXT at the apex.
 			Kind: RecordKindSPF,
 			Record: DNSRecordSpec{
-				Type:  "TXT",
+				Type:  recordTypeTXT,
 				Name:  domain,
 				Value: "v=spf1 include:_spf.posta ~all",
 				TTL:   DefaultTTL,
@@ -98,7 +102,7 @@ func Plan(d *models.Domain, dkimTXT string, opts PlanOptions) []PlannedRecord {
 			// DMARC mirrors domain.RequiredRecords: v=DMARC1 at _dmarc.
 			Kind: RecordKindDMARC,
 			Record: DNSRecordSpec{
-				Type:  "TXT",
+				Type:  recordTypeTXT,
 				Name:  "_dmarc." + domain,
 				Value: "v=DMARC1; p=none; rua=mailto:dmarc@" + domain,
 				TTL:   DefaultTTL,
@@ -152,7 +156,7 @@ func dkimRecord(domain, dkimTXT string) PlannedRecord {
 		return PlannedRecord{
 			Kind: RecordKindDKIM,
 			Record: DNSRecordSpec{
-				Type:  "TXT",
+				Type:  recordTypeTXT,
 				Name:  "posta._domainkey." + domain,
 				Value: dkimTXT,
 				TTL:   DefaultTTL,
@@ -197,18 +201,4 @@ type VerificationSummary struct {
 	DKIMVerified      bool      `json:"dkim_verified"`
 	DMARCVerified     bool      `json:"dmarc_verified"`
 	CheckedAt         time.Time `json:"checked_at"`
-}
-
-// planSummary renders the plan for audit metadata without echoing secret
-// material (record values are DNS-public by construction; only names+kinds).
-func planSummary(plan []PlannedRecord) []map[string]any {
-	out := make([]map[string]any, 0, len(plan))
-	for _, p := range plan {
-		out = append(out, map[string]any{
-			"kind": p.Kind,
-			"type": p.Record.Type,
-			"name": p.Record.Name,
-		})
-	}
-	return out
 }

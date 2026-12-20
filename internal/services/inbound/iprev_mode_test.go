@@ -22,11 +22,11 @@ package inbound
 import (
 	"context"
 	"fmt"
-	"time"
 	"net"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/goposta/posta/internal/models"
 	"github.com/goposta/posta/internal/storage/migration"
@@ -223,4 +223,3 @@ func TestIPRevModeNoneVerdictNeverEnforced(t *testing.T) {
 		t.Fatalf("iprev verdict = %q, want none", ar.IPRevResult)
 	}
 }
-

@@ -137,6 +137,18 @@ func (f *RuleFeed) Refresh(ctx context.Context) (int, error) {
 // scorer).
 const maxFeedRules = 500
 
+// fieldFrom is the rule field naming the message sender.
+
+// fieldTextBody is the rule field naming the plain-text body.
+const fieldTextBody = "text_body"
+
+// fieldSubject is the rule field naming the message subject.
+const fieldSubject = "subject"
+
+// fieldHTMLBody is the rule field naming the HTML body text.
+const fieldHTMLBody = "html_body"
+const fieldFrom = "from"
+
 // validateFeedRule enforces the feed's field/operator whitelist and a sane
 // weight bound — externally-supplied rules get the strictest validation in
 // the scorer.
@@ -145,8 +157,7 @@ func validateFeedRule(r *FeedRule) error {
 	if field == "" {
 		return fmt.Errorf("empty field")
 	}
-	if !(field == "subject" || field == "from" || field == "text_body" || field == "html_body" ||
-		strings.HasPrefix(field, "header:")) {
+	if field != fieldSubject && field != fieldFrom && field != fieldTextBody && field != fieldHTMLBody && !strings.HasPrefix(field, "header:") {
 		return fmt.Errorf("unknown field %q", field)
 	}
 	if strings.HasPrefix(field, "header:") && len(field) > 200 {
@@ -184,13 +195,13 @@ func mustHex(s string) []byte {
 // absent).
 func feedRuleSubject(msg *Message, field string) string {
 	switch field {
-	case "subject":
+	case fieldSubject:
 		return msg.Subject
-	case "from":
+	case fieldFrom:
 		return msg.Sender
-	case "text_body":
+	case fieldTextBody:
 		return msg.TextBody
-	case "html_body":
+	case fieldHTMLBody:
 		return msg.HTMLBody
 	}
 	if name, ok := strings.CutPrefix(field, "header:"); ok {
@@ -228,8 +239,8 @@ func (s *RulesScorer) scoreRuleFeed(msg *Message, acc *ReasonAccumulator) float6
 	for i := range rules {
 		r := &rules[i]
 		subject := feedRuleSubject(msg, r.Field)
-		if subject == "" && r.Field != "subject" && r.Field != "from" &&
-			r.Field != "text_body" && r.Field != "html_body" && !strings.HasPrefix(r.Field, "header:") {
+		if subject == "" && r.Field != fieldSubject && r.Field != fieldFrom &&
+			r.Field != fieldTextBody && r.Field != fieldHTMLBody && !strings.HasPrefix(r.Field, "header:") {
 			continue
 		}
 		if feedRuleMatch(subject, r.Operator, r.Value) {

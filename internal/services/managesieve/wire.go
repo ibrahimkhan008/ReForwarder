@@ -144,15 +144,15 @@ func (s *session) parseArgs(arg string) ([]sieveArg, error) {
 		if arg == "" {
 			return out, nil
 		}
-		switch {
-		case arg[0] == '"':
+		switch arg[0] {
+		case '"':
 			val, rest, err := unquoteSieveString(arg)
 			if err != nil {
 				return nil, err
 			}
 			out = append(out, sieveArg{str: val})
 			arg = rest
-		case arg[0] == '{':
+		case '{':
 			end := strings.IndexByte(arg, '}')
 			if end < 0 {
 				return nil, errors.New("managesieve: unterminated literal marker")

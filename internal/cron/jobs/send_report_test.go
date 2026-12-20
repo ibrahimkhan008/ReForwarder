@@ -21,8 +21,8 @@ package jobs
 
 import (
 	"context"
-	"fmt"
 	"encoding/json"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -90,16 +90,16 @@ func srUniqueWS() uint {
 func srUUID(ws uint, n int) string {
 	// Time-mixed so re-runs against the shared test database do not collide
 	// with the (email_uuid, type) dedup index of a previous run.
-	return fmt.Sprintf("00000000-0000-0000-0000-%012d", uint64(time.Now().UnixNano())%uint64(time.Second) + uint64(ws)*100000 + uint64(n))
+	return fmt.Sprintf("00000000-0000-0000-0000-%012d", uint64(time.Now().UnixNano())%uint64(time.Second)+uint64(ws)*100000+uint64(n))
 }
 
 func srSeedEvent(t *testing.T, db *gorm.DB, wsID uint, emailUUID, typ string, at time.Time) {
 	t.Helper()
 	ev := &models.EmailEvent{
-		EmailUUID:  emailUUID,
+		EmailUUID:   emailUUID,
 		WorkspaceID: &wsID,
-		Type:       typ,
-		OccurredAt: at,
+		Type:        typ,
+		OccurredAt:  at,
 	}
 	if err := db.Create(ev).Error; err != nil {
 		t.Fatalf("seed event %s/%s: %v", emailUUID, typ, err)

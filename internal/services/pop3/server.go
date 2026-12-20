@@ -82,7 +82,7 @@ type Config struct {
 // serves both listeners — the plaintext/STLS port and the implicit-TLS port
 // share the same session logic; it is safe for concurrent use.
 type Server struct {
-	cfg  Config
+	cfg   Config
 	store Store
 	auth  *mailauth.Authenticator
 	audit AuditFunc
@@ -228,13 +228,6 @@ func (s *Server) trackConn(conn net.Conn) {
 		return
 	}
 	s.conns[conn] = struct{}{}
-}
-
-// forgetConn deregisters a finished connection.
-func (s *Server) forgetConn(conn net.Conn) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.conns, conn)
 }
 
 // handleConn gates one accepted connection through the per-IP concurrent

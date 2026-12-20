@@ -181,7 +181,7 @@ func TestIMAPServerGreetingAndLogout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
 	greeting := readGreeting(t, conn)
 	if !strings.Contains(greeting, ServerID) {
@@ -224,7 +224,7 @@ func TestIMAPServerCloseStopsAcceptAndDropsSessions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	defer live.Close()
+	defer func() { _ = live.Close() }()
 	_ = live.SetDeadline(time.Now().Add(3 * time.Second))
 	readGreeting(t, live)
 
@@ -288,7 +288,7 @@ func TestIMAPServerImplicitTLSListenerServesGreeting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TLS dial: %v", err)
 	}
-	defer tlsConn.Close()
+	defer func() { _ = tlsConn.Close() }()
 	_ = tlsConn.SetDeadline(time.Now().Add(3 * time.Second))
 	greeting := readGreeting(t, tlsConn)
 	if !strings.Contains(greeting, ServerID) {
@@ -300,7 +300,7 @@ func TestIMAPServerImplicitTLSListenerServesGreeting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("plain dial: %v", err)
 	}
-	defer plain.Close()
+	defer func() { _ = plain.Close() }()
 	_ = plain.SetDeadline(time.Now().Add(2 * time.Second))
 	_, _ = plain.Write([]byte("a1 CAPABILITY\r\n"))
 	if _, err := plain.Read(make([]byte, 64)); err == nil {
@@ -312,7 +312,7 @@ func TestIMAPServerImplicitTLSListenerServesGreeting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TLS dial after plaintext probe: %v", err)
 	}
-	defer tlsConn2.Close()
+	defer func() { _ = tlsConn2.Close() }()
 	_ = tlsConn2.SetDeadline(time.Now().Add(3 * time.Second))
 	readGreeting(t, tlsConn2)
 }
@@ -328,12 +328,12 @@ func TestIMAPServerPerIPConnectionCap(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dial 1: %v", err)
 	}
-	defer c1.Close()
+	defer func() { _ = c1.Close() }()
 	c2, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatalf("dial 2: %v", err)
 	}
-	defer c2.Close()
+	defer func() { _ = c2.Close() }()
 	_ = c1.SetDeadline(time.Now().Add(3 * time.Second))
 	_ = c2.SetDeadline(time.Now().Add(3 * time.Second))
 	readGreeting(t, c1)
@@ -343,7 +343,7 @@ func TestIMAPServerPerIPConnectionCap(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dial 3: %v", err)
 	}
-	defer c3.Close()
+	defer func() { _ = c3.Close() }()
 	_ = c3.SetDeadline(time.Now().Add(3 * time.Second))
 	buf := make([]byte, 256)
 	var acc []byte
@@ -405,7 +405,7 @@ func TestIMAPServerCommandRateLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 	readGreeting(t, conn)
 

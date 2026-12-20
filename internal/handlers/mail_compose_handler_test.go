@@ -73,13 +73,13 @@ func newMCStore() *mcStore {
 
 func (s *mcStore) mint() uint { s.nextID++; return s.nextID }
 
-func (s *mcStore) seed(userID uint, name string) uint {
+func (s *mcStore) seed() uint {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	mb := &models.Mailbox{ID: s.nextID, UserID: userID, Name: name, Status: models.MailboxStatusActive}
+	mb := &models.Mailbox{ID: s.nextID, UserID: 7, Name: "ada@example.test", Status: models.MailboxStatusActive}
 	s.nextID++
 	s.mailboxes[mb.ID] = mb
-	s.byName[name] = mb
+	s.byName["ada@example.test"] = mb
 	return mb.ID
 }
 
@@ -319,7 +319,7 @@ func newComposeService(store *mcStore, scanner mailcompose.Scanner, sender *mcSe
 
 func TestMailCompose_SendHappyPathOverHTTP(t *testing.T) {
 	store := newMCStore()
-	store.seed(7, "ada@example.test")
+	store.seed()
 	o := mcHarness(t, newComposeService(store, &mcScanner{}, &mcSender{}))
 
 	body := `{"from":"ada@example.test","to":["bob@external.test"],"cc":["carol@external.test"],"bcc":["dave@hidden.test"],"subject":"HTTP send","text":"hello"}`
@@ -364,7 +364,7 @@ func TestMailCompose_UploadMultipartAndRefuseInfectedWith409(t *testing.T) {
 
 func TestMailCompose_QuotaRefusalMapsTo409(t *testing.T) {
 	store := newMCStore()
-	store.seed(7, "ada@example.test")
+	store.seed()
 	store.appendErr = &mailstore.QuotaError{MailboxID: 1, Scope: mailstore.QuotaScopeMailboxBytes, Used: 100, Incoming: 10, Limit: 100}
 	o := mcHarness(t, newComposeService(store, &mcScanner{}, &mcSender{}))
 
@@ -380,7 +380,7 @@ func TestMailCompose_QuotaRefusalMapsTo409(t *testing.T) {
 
 func TestMailCompose_UnstagedAttachmentRefMapsTo400(t *testing.T) {
 	store := newMCStore()
-	store.seed(7, "ada@example.test")
+	store.seed()
 	o := mcHarness(t, newComposeService(store, &mcScanner{}, &mcSender{}))
 
 	body := `{"from":"ada@example.test","to":["b@x.test"],"subject":"s","text":"t","attachments":[{"blob_hash":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}]}`
@@ -392,7 +392,7 @@ func TestMailCompose_UnstagedAttachmentRefMapsTo400(t *testing.T) {
 
 func TestMailCompose_DraftLifecycleOverHTTP(t *testing.T) {
 	store := newMCStore()
-	mbID := store.seed(7, "ada@example.test")
+	mbID := store.seed()
 	o := mcHarness(t, newComposeService(store, &mcScanner{}, &mcSender{}))
 	tok := mcToken(t, 7)
 

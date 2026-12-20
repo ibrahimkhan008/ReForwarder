@@ -77,7 +77,7 @@ func (h *DNSProviderHandler) resolveDomain(c *okapi.Context, domainID uint) (*mo
 // ConnectRequest names the provider and carries the credential material once.
 // The raw material is never echoed back — responses carry the masked view.
 type DNSConnectRequest struct {
-	ID uint `param:"id"`
+	ID   uint                      `param:"id"`
 	Body dnsmanager.ConnectRequest `json:"body"`
 }
 

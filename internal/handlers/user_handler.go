@@ -210,17 +210,17 @@ type AuthResponse struct {
 }
 
 type UserProfile struct {
-	ID                        uint            `json:"id"`
-	Name                      string          `json:"name"`
-	Email                     string          `json:"email"`
-	Role                      models.UserRole `json:"role"`
-	TwoFactorEnabled          bool            `json:"two_factor_enabled"`
-	TwoFactorEnrollmentRequired bool          `json:"two_factor_enrollment_required"`
-	RequireVerifiedDomain     bool            `json:"require_verified_domain"`
-	ScheduledDeletionAt       *time.Time      `json:"scheduled_deletion_at"`
-	EmailVerifiedAt           *time.Time      `json:"email_verified_at"`
-	EmailVerificationRequired bool            `json:"email_verification_required"`
-	DefaultWorkspaceID        *uint           `json:"default_workspace_id"`
+	ID                          uint            `json:"id"`
+	Name                        string          `json:"name"`
+	Email                       string          `json:"email"`
+	Role                        models.UserRole `json:"role"`
+	TwoFactorEnabled            bool            `json:"two_factor_enabled"`
+	TwoFactorEnrollmentRequired bool            `json:"two_factor_enrollment_required"`
+	RequireVerifiedDomain       bool            `json:"require_verified_domain"`
+	ScheduledDeletionAt         *time.Time      `json:"scheduled_deletion_at"`
+	EmailVerifiedAt             *time.Time      `json:"email_verified_at"`
+	EmailVerificationRequired   bool            `json:"email_verification_required"`
+	DefaultWorkspaceID          *uint           `json:"default_workspace_id"`
 	// Deprecated: renamed to default_workspace_id. Mirrors it for one minor
 	// release so an older dashboard build keeps working.
 	PersonalWorkspaceID *uint `json:"personal_workspace_id"`

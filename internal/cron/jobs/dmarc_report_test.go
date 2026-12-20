@@ -105,8 +105,10 @@ func dmJobGorm(t *testing.T, state *dmJobState) *gorm.DB {
 
 type dmJobConnector struct{ state *dmJobState }
 
-func (c dmJobConnector) Connect(context.Context) (driver.Conn, error) { return &dmJobConn{s: c.state}, nil }
-func (c dmJobConnector) Driver() driver.Driver                        { return dmJobDrv{} }
+func (c dmJobConnector) Connect(context.Context) (driver.Conn, error) {
+	return &dmJobConn{s: c.state}, nil
+}
+func (c dmJobConnector) Driver() driver.Driver { return dmJobDrv{} }
 
 type dmJobDrv struct{}
 
@@ -213,7 +215,7 @@ func (f *fakeDMARCPolicy) lookup(_ context.Context, domain string) (string, *ver
 
 // newDMARCJobFixture builds the job with one seeded verdict for
 // example.com (source 192.0.2.10) inside the window.
-func newDMARCJobFixture(t *testing.T, records map[string]*verify.DMARCPolicy, sender dmarc.Sender, from, org string) (*DMARCReportJob, time.Time) {
+func newDMARCJobFixture(t *testing.T, records map[string]*verify.DMARCPolicy, sender dmarc.Sender, from, org string) *DMARCReportJob {
 	t.Helper()
 	start := time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
 	state := newDMJobState()
@@ -232,7 +234,7 @@ func newDMARCJobFixture(t *testing.T, records map[string]*verify.DMARCPolicy, se
 	job := NewDMARCReportJob(dmJobGorm(t, state), dmarc.NewAggregator(dmJobGorm(t, state)), sender, from, org)
 	job.SetPolicyLookup((&fakeDMARCPolicy{records: records}).lookup)
 	job.SetNow(func() time.Time { return start.Add(30 * time.Hour) }) // any time inside the next day
-	return job, start
+	return job
 }
 
 // The dispatch wiring: a window with DMARC evaluations produces one report
@@ -247,7 +249,7 @@ func TestDMARCReportJobDispatchesToLiveDNSRuas(t *testing.T) {
 		},
 	}}
 	sender := &recordingDMARCSender{}
-	job, _ := newDMARCJobFixture(t, policies.records, sender, "dmarc-report@reporter.example", "reporter.example")
+	job := newDMARCJobFixture(t, policies.records, sender, "dmarc-report@reporter.example", "reporter.example")
 
 	if err := job.Run(context.Background(), nil); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -279,7 +281,7 @@ func TestDMARCReportJobDispatchesToLiveDNSRuas(t *testing.T) {
 func TestDMARCReportJobSkipsDomainsWithoutDNSPolicy(t *testing.T) {
 	policies := &fakeDMARCPolicy{records: map[string]*verify.DMARCPolicy{}} // nothing published
 	sender := &recordingDMARCSender{}
-	job, _ := newDMARCJobFixture(t, policies.records, sender, "dmarc-report@reporter.example", "reporter.example")
+	job := newDMARCJobFixture(t, policies.records, sender, "dmarc-report@reporter.example", "reporter.example")
 
 	if err := job.Run(context.Background(), nil); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -297,7 +299,7 @@ func TestDMARCReportJobSkipsDomainsWithoutMailtoRuas(t *testing.T) {
 			RUA: []string{"https://reports.example.com/callback"}},
 	}}
 	sender := &recordingDMARCSender{}
-	job, _ := newDMARCJobFixture(t, policies.records, sender, "dmarc-report@reporter.example", "reporter.example")
+	job := newDMARCJobFixture(t, policies.records, sender, "dmarc-report@reporter.example", "reporter.example")
 
 	if err := job.Run(context.Background(), nil); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -336,7 +338,7 @@ func TestDMARCReportJobInertWithoutIdentity(t *testing.T) {
 		{from: "dmarc-report@reporter.example", org: ""},
 	} {
 		sender := &recordingDMARCSender{}
-		job, _ := newDMARCJobFixture(t, map[string]*verify.DMARCPolicy{
+		job := newDMARCJobFixture(t, map[string]*verify.DMARCPolicy{
 			"example.com": {P: "reject", ADKIM: "r", ASPF: "r", PCT: 100,
 				RUA: []string{"mailto:agg@example.com"}},
 		}, sender, cfg.from, cfg.org)
@@ -493,7 +495,7 @@ func TestDMARCReportJobSendFailureIsLoggedNotFatal(t *testing.T) {
 	sender := dmarc.SenderFunc(func(ctx context.Context, req *dmarc.OutboundReportRequest) error {
 		return errors.New("relay down")
 	})
-	job, _ := newDMARCJobFixture(t, policies.records, sender, "dmarc-report@reporter.example", "reporter.example")
+	job := newDMARCJobFixture(t, policies.records, sender, "dmarc-report@reporter.example", "reporter.example")
 
 	if err := job.Run(context.Background(), nil); err != nil {
 		t.Fatalf("a send failure must not fail the pass: %v", err)

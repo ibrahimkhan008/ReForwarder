@@ -316,7 +316,7 @@ func validateSegmentRule(group, rule int, r models.SegmentConditionRule) []strin
 	if isSegmentDateField(field) {
 		return validateSegmentValue(at, r, segmentFieldKindDate)
 	}
-	if field == "status" {
+	if field == fieldStatus {
 		return validateSegmentValue(at, r, segmentFieldKindText)
 	}
 	return validateSegmentValue(at, r, segmentFieldKindText)

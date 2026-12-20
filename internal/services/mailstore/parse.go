@@ -104,7 +104,7 @@ func walkPart(h map[string][]string, r io.Reader, text, html *string, atts *[]Pa
 	header := fromMailHeader(h)
 	mediaType, params, err := mime.ParseMediaType(header.Get("Content-Type"))
 	if err != nil {
-		mediaType = "text/plain"
+		mediaType = mimeTextPlain
 	}
 	filename := params["name"]
 	isAttachment := false
@@ -147,7 +147,7 @@ func walkPart(h map[string][]string, r io.Reader, text, html *string, atts *[]Pa
 			ContentType: mediaType,
 			Content:     data,
 		})
-	case strings.EqualFold(mediaType, "text/plain"):
+	case strings.EqualFold(mediaType, mimeTextPlain):
 		data, err := decodeBody(header, r)
 		if err != nil {
 			return err

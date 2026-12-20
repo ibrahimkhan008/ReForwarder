@@ -33,7 +33,7 @@ import (
 
 func analyzerMsg() *Message {
 	return &Message{
-		Subject: "Invoice",
+		Subject:  "Invoice",
 		TextBody: "plain text body with enough content",
 		Headers: map[string]string{
 			"Message-Id": "<a@b.c>",
@@ -52,9 +52,10 @@ func wantReason(t *testing.T, reasons []string, tag string, score float64, min f
 	}
 }
 
-func noReason(t *testing.T, reasons []string, tag string, score float64, max float64) {
+func noReason(t *testing.T, reasons []string, tag string, score float64) {
 	t.Helper()
 	noTag(t, reasons, tag)
+	const max = 0.001
 	if score > max {
 		t.Fatalf("score = %v, want <= %v (no %q contribution)", score, max, tag)
 	}
@@ -79,7 +80,7 @@ func TestAttachmentTypeAnalyzer(t *testing.T) {
 
 	// Clean: no attachments, nothing fires.
 	score, reasons := s.Score(analyzerMsg())
-	noReason(t, reasons, "attachment_", score, 0.001)
+	noReason(t, reasons, "attachment_", score)
 
 	// Double extension: invoice.pdf.exe.
 	msg := analyzerMsg()
@@ -110,7 +111,7 @@ func TestAttachmentTypeAnalyzer(t *testing.T) {
 		{Filename: "data.csv", ContentType: "text/csv"},
 	}
 	score, reasons = s.Score(msg)
-	noReason(t, reasons, "attachment_", score, 0.001)
+	noReason(t, reasons, "attachment_", score)
 
 	// The per-message cap: many suspicious attachments cannot exceed it.
 	msg = analyzerMsg()
@@ -140,12 +141,12 @@ func TestReceivedChainAnalyzer(t *testing.T) {
 	// A normal single hop abstains.
 	msg.Headers["Received"] = "from mx.example by posta.test; Mon, 02 Nov 2026 10:00:01 +0000"
 	score, reasons = s.Score(msg)
-	noReason(t, reasons, "missing_received_header", score, 0.001)
+	noReason(t, reasons, "missing_received_header", score)
 
 	// The webhook path (no ClientIP) abstains even without Received.
 	msg = analyzerMsg()
 	score, reasons = s.Score(msg)
-	noReason(t, reasons, "missing_received_header", score, 0.001)
+	noReason(t, reasons, "missing_received_header", score)
 }
 
 // TestSubjectHeuristicsAnalyzer — all-caps, excessive punctuation, and the
@@ -162,7 +163,7 @@ func TestSubjectHeuristicsAnalyzer(t *testing.T) {
 
 	// A normal subject abstains.
 	score, reasons = s.Score(analyzerMsg())
-	noReason(t, reasons, "subject_", score, 0.001)
+	noReason(t, reasons, "subject_", score)
 
 	// Excessive terminal punctuation.
 	msg.Subject = "Great deal!!!"
@@ -213,19 +214,19 @@ func TestHTMLRatioAnalyzer(t *testing.T) {
 	// A balanced multipart body abstains.
 	msg.TextBody = strings.Repeat("plain text line\n", 500) // ~8 KB text
 	score, reasons = s.Score(msg)
-	noReason(t, reasons, "html_ratio_high", score, 0.001)
-	noReason(t, reasons, "html_text_missing", score, 0.001)
+	noReason(t, reasons, "html_ratio_high", score)
+	noReason(t, reasons, "html_text_missing", score)
 
 	// A text-only body abstains.
 	msg = analyzerMsg()
 	score, reasons = s.Score(msg)
-	noReason(t, reasons, "html_", score, 0.001)
+	noReason(t, reasons, "html_", score)
 
 	// Small HTML below the minimum abstains (a styled signature).
 	msg.HTMLBody = "<b>hi</b>"
 	msg.TextBody = ""
 	score, reasons = s.Score(msg)
-	noReason(t, reasons, "html_", score, 0.001)
+	noReason(t, reasons, "html_", score)
 }
 
 // TestScoreIntegrationAnalyzersStack — the score integration: several
@@ -236,7 +237,7 @@ func TestScoreIntegrationAnalyzersStack(t *testing.T) {
 	s := NewRulesScorer(DefaultThresholds, nil, nil)
 
 	msg := analyzerMsg()
-	msg.ClientIP = "192.0.2.10" // no Received → missing_received_header (2.0)
+	msg.ClientIP = "192.0.2.10"                         // no Received → missing_received_header (2.0)
 	msg.Subject = "URGENT FREE CRYPTO OFFER ACT NOW!!!" // all-caps + terminal punctuation + keywords
 	msg.HTMLBody = "<html><body>" + strings.Repeat("<p>x</p>", 700) + "</body></html>"
 	msg.TextBody = ""
@@ -283,15 +284,15 @@ func TestAnalyzerCountDocumented(t *testing.T) {
 
 	// One message engineered so EVERY group has something to respond to.
 	msg := &Message{
-		Subject:     "URGENT!!!",
-		ClientIP:    "192.0.2.66",
-		Sender:      "sender@verified.example",
-		UserID:      1,
+		Subject:      "URGENT!!!",
+		ClientIP:     "192.0.2.66",
+		Sender:       "sender@verified.example",
+		UserID:       1,
 		SenderDomain: "verified.example",
-		HTMLBody:    "<html>" + strings.Repeat("x", 5000) + "</html>", // html_text_missing
-		Headers:     map[string]string{"Date": "Mon, 02 Nov 2026 10:00:00 +0000"}, // no Received, no Message-ID
-		Attachments: []Attachment{{Filename: "a.pdf.exe", ContentType: "application/x-msdownload"}},
-		Auth:        AuthVerdict{SPF: "fail"}, // auth group
+		HTMLBody:     "<html>" + strings.Repeat("x", 5000) + "</html>",             // html_text_missing
+		Headers:      map[string]string{"Date": "Mon, 02 Nov 2026 10:00:00 +0000"}, // no Received, no Message-ID
+		Attachments:  []Attachment{{Filename: "a.pdf.exe", ContentType: "application/x-msdownload"}},
+		Auth:         AuthVerdict{SPF: "fail"}, // auth group
 	}
 	msg.TextBody = ""
 	_, reasons := s.Score(msg)

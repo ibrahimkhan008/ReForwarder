@@ -248,9 +248,11 @@ type crhPredicate struct {
 
 type crhConn struct{ s *crhState }
 
-func (c *crhConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("crh fake: no prepare") }
-func (c *crhConn) Close() error                        { return nil }
-func (c *crhConn) Begin() (driver.Tx, error)           { return crhTx{}, nil }
+func (c *crhConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("crh fake: no prepare")
+}
+func (c *crhConn) Close() error              { return nil }
+func (c *crhConn) Begin() (driver.Tx, error) { return crhTx{}, nil }
 
 type crhTx struct{}
 
@@ -501,8 +503,8 @@ func TestCronHistory_PagedAndFiltered(t *testing.T) {
 		t.Fatalf("history GET = %d: %s", rec.Code, rec.Body.String())
 	}
 	var page struct {
-		Success  bool `json:"success"`
-		Data     []struct {
+		Success bool `json:"success"`
+		Data    []struct {
 			ID      int    `json:"id"`
 			JobName string `json:"job_name"`
 		} `json:"data"`
@@ -554,8 +556,8 @@ func TestCronHistory_PagedAndFiltered(t *testing.T) {
 func TestCronTrigger_Lifecycle(t *testing.T) {
 	release := make(chan struct{})
 	var blocked struct {
-		mu  sync.Mutex
-		fn  func() error
+		mu sync.Mutex
+		fn func() error
 	}
 	blocked.fn = func() error {
 		<-release

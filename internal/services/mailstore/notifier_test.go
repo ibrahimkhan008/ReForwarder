@@ -76,7 +76,7 @@ func TestChangeNotifierLocalFanOut(t *testing.T) {
 	if ev, ok := <-chA; ok {
 		t.Fatalf("channel still open after unsubscribe (event %+v)", ev)
 	}
-	n.Notify(ctx, ChangeEvent{FolderID: 10, Kind: KindExpunge})
+	_ = n.Notify(ctx, ChangeEvent{FolderID: 10, Kind: KindExpunge})
 	if ev := waitForEvent(t, chB); ev.Kind != KindExpunge {
 		t.Fatalf("post-cancel event on B wrong: %+v", ev)
 	}
@@ -216,7 +216,7 @@ func TestServiceEmitsChangeEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	var deletedUIDs []uint32
+	deletedUIDs := make([]uint32, 0, len(page.Messages))
 	for _, m := range page.Messages {
 		if _, err := svc.SetFlags(1, 0, FlagsUpdate{MessageID: m.ID, Set: models.FlagDeleted}); err != nil {
 			t.Fatalf("delete %d: %v", m.ID, err)

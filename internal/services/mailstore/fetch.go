@@ -35,7 +35,7 @@ import (
 func (s *Service) GetMessage(messageID, userID, workspaceID uint) (*models.MailMessage, error) {
 	var out *models.MailMessage
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		m, _, _, err := s.resolveMessage(tx, messageID, userID, workspaceID)
+		m, _, err := s.resolveMessage(tx, messageID, userID, workspaceID)
 		if err != nil {
 			return err
 		}
@@ -97,7 +97,7 @@ func (s *Service) readBlob(ctx context.Context, hash string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read blob %s: %w", hash, err)
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	stored, err := io.ReadAll(rc)
 	if err != nil {
 		return nil, fmt.Errorf("read blob %s body: %w", hash, err)

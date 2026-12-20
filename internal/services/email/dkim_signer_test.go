@@ -21,13 +21,13 @@ package email
 
 import (
 	"bytes"
-	"os"
 	"crypto/ed25519"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 

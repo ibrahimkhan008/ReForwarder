@@ -27,8 +27,8 @@ import (
 	"github.com/goposta/posta/internal/config"
 	"github.com/goposta/posta/internal/cron/jobs"
 	"github.com/goposta/posta/internal/logging"
-	"github.com/goposta/posta/internal/metrics"
 	"github.com/goposta/posta/internal/memorywatch"
+	"github.com/goposta/posta/internal/metrics"
 	"github.com/goposta/posta/internal/observability"
 	"github.com/goposta/posta/internal/services/automation"
 	"github.com/goposta/posta/internal/services/crypto"
@@ -191,7 +191,8 @@ func runWorker() error {
 	// SF-10: RFC 3464 notifications for terminally failed locally-originated
 	// mail — gated by POSTA_DSN_ENABLED; the mailer rides the outbound
 	// pipeline with the same producer the worker consumes from.
-	dsnMailer := newAutomationEmailService(db, cfg, worker.NewProducer(cfg.Redis.AsynqRedisOpt(), cfg.WorkerMaxRetries), blobStore)
+	dsnMailer := newAutomationEmailService(db, cfg,
+		worker.NewProducer(cfg.Redis.AsynqRedisOpt(), cfg.WorkerMaxRetries), blobStore)
 	handler.SetDSNMailer(dsnMailer)
 	handler.SetDSNEnabled(cfg.DSNEnabled)
 	handler.SetDSNReportingMTA(cfg.MTAEhloName)
@@ -292,8 +293,8 @@ func runWorker() error {
 		parseSvc.SetEnqueuer(parseProducer)
 		parseSvc.SetEventBus(parseBus)
 		attachThreadRouter(parseSvc, db, cfg, parseProducer)
-		parseSvc.EnableDMARC(db) // R-17: parse DMARC aggregate reports on the parse path
-		parseSvc.EnableTLSRPT(db) // SF-31 (OB-6 W4): parse TLS reports on the parse path
+		parseSvc.EnableDMARC(db)                             // R-17: parse DMARC aggregate reports on the parse path
+		parseSvc.EnableTLSRPT(db)                            // SF-31 (OB-6 W4): parse TLS reports on the parse path
 		parseSvc.EnableVerification(db, cfg.InboundHostname) // SF-22/23/24: message-level auth verification
 		parseHandler := worker.NewInboundParseHandler(
 			repositories.NewInboundEmailRepository(db),
@@ -304,7 +305,7 @@ func runWorker() error {
 		// parse worker covers SMTP-ingested mail, the process handler covers
 		// webhook-ingested mail. One shared step instance; nil (disabled)
 		// keeps the pre-filter behavior on both.
-		inboundFilter := newInboundFilter(db, cfg, parseSvc, blobStore, newWebhookDispatcher(db, cfg), nil)
+		inboundFilter := newInboundFilter(db, cfg, parseSvc, blobStore, newWebhookDispatcher(db, cfg))
 		inboundHandler.SetFilter(inboundFilter)
 		parseHandler.SetFilter(inboundFilter)
 		mux.HandleFunc(worker.TypeInboundParse, parseHandler.ProcessTask)

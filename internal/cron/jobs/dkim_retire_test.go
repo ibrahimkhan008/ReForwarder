@@ -181,8 +181,9 @@ func (s *dkState) statusesOf() map[int64]string {
 
 // eventTypes lists the audit event types persisted by the run.
 func (s *dkState) eventTypes() []string {
-	var out []string
-	for _, m := range s.rowsOf("events") {
+	rows := s.rowsOf("events")
+	out := make([]string, 0, len(rows))
+	for _, m := range rows {
 		out = append(out, m["type"].(string))
 	}
 	return out

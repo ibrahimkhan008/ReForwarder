@@ -51,7 +51,7 @@ func (f *fakeSearcher) Search(_ context.Context, _ SearchScope, q SearchQuery) (
 
 // searchSeedRaw builds a message with a controlled Date header (the SENT*
 // keys read the stored header date; the internal-date keys read created_at).
-func searchSeedRaw(subject, from, to, cc, body string, date time.Time, flags uint32) []byte {
+func searchSeedRaw(subject, from, to, cc, body string, date time.Time) []byte {
 	return []byte("Message-ID: <" + subject + "@search>\r\n" +
 		"From: " + from + "\r\n" +
 		"To: " + to + "\r\n" +
@@ -69,7 +69,7 @@ func searchSeedRaw(subject, from, to, cc, body string, date time.Time, flags uin
 //	seq 1 alpha: seen,                        2026-01-02, size ~
 //	seq 2 beta:  flagged + recent,            2026-02-03
 //	seq 3 gamma: deleted + seen,              2026-03-04
-func seedSearchFolder(t *testing.T, svc *Service) (*models.Mailbox, *models.MailFolder, map[string]uint) {
+func seedSearchFolder(t *testing.T, svc *Service) *models.MailFolder {
 	t.Helper()
 	mb := seedUserMailbox(t, svc, 1, "search-matrix@post", 0)
 	folder := inboxFolder(t, svc, mb)
@@ -92,7 +92,7 @@ func seedSearchFolder(t *testing.T, svc *Service) (*models.Mailbox, *models.Mail
 	froms := []string{"alpha@from.test", "beta@from.test", "gamma@from.test"}
 	tos := []string{"to-alpha@test", "to-beta@test", "to-gamma@test"}
 	for i, m := range msgs {
-		raw := searchSeedRaw(m.subject, froms[i], tos[i], "cc@example.test", bodies[i], dates[i], m.flags)
+		raw := searchSeedRaw(m.subject, froms[i], tos[i], "cc@example.test", bodies[i], dates[i])
 		// The raw size is what the store records; pad to hit the matrix's
 		// LARGER/SMALLER thresholds deterministically.
 		pad := int(sizes[i]) - len(raw) - 10
@@ -117,7 +117,7 @@ func seedSearchFolder(t *testing.T, svc *Service) (*models.Mailbox, *models.Mail
 		ids["beta invoice"]:  bodies[1],
 		ids["gamma invoice"]: bodies[2],
 	}})
-	return mb, folder, ids
+	return folder
 }
 
 // TestIMAPSearchMatrix runs the SEARCH translation matrix: each key of the
@@ -125,7 +125,7 @@ func seedSearchFolder(t *testing.T, svc *Service) (*models.Mailbox, *models.Mail
 // key names so the matrix reads like the RFC.
 func TestIMAPSearchMatrix(t *testing.T) {
 	svc, _, _ := newFakeService(t)
-	_, folder, _ := seedSearchFolder(t, svc)
+	folder := seedSearchFolder(t, svc)
 	ctx := context.Background()
 	scope := IMAPSearchScope{UserID: 1, FolderID: folder.ID}
 
@@ -242,7 +242,7 @@ func keywordNode(atom string) SearchNode {
 // both routes returns identical results.
 func TestIMAPSearchConjunctionPushDown(t *testing.T) {
 	svc, _, _ := newFakeService(t)
-	_, folder, _ := seedSearchFolder(t, svc)
+	folder := seedSearchFolder(t, svc)
 	ctx := context.Background()
 	scope := IMAPSearchScope{UserID: 1, FolderID: folder.ID}
 
@@ -299,7 +299,7 @@ func TestIMAPSearchFTSRequired(t *testing.T) {
 // ownership error, same as every other Service entry point.
 func TestIMAPSearchIsolation(t *testing.T) {
 	svc, _, _ := newFakeService(t)
-	_, folder, _ := seedSearchFolder(t, svc)
+	folder := seedSearchFolder(t, svc)
 	_, err := svc.SearchIMAP(context.Background(), IMAPSearchScope{UserID: 2, FolderID: folder.ID}, SearchAll{})
 	if err == nil {
 		t.Fatalf("foreign search must be refused")

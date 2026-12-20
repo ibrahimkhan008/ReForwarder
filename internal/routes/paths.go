@@ -36,28 +36,31 @@ const (
 	pathSuppressions  = "/suppressions"
 	pathWebhooks      = "/webhooks"
 	pathWorkspaces    = "/workspaces"
+	pathMailboxes     = "/mailboxes"
+	pathIPPools       = "/ip-pools"
 
 	// Provider event ingestion (R-04): the bounce webhook's sibling.
 	pathWebhookBounce   = "/webhooks/bounce"
 	pathProviderWebhook = "/webhooks/provider"
 
-	pathAnnouncementByID      = "/announcements/{id:int}"
-	pathAutomationByID        = "/automations/{id:int}"
-	pathCampaignByID          = "/campaigns/{id:int}"
-	pathDomainByID            = "/domains/{id:int}"
-	pathDomainHealth          = "/domains/{id:int}/health"
-	pathDomainDiagnose        = "/domains/{id:int}/health/diagnose"
+	pathAnnouncementByID = "/announcements/{id:int}"
+	pathAutomationByID   = "/automations/{id:int}"
+	pathCampaignByID     = "/campaigns/{id:int}"
+	pathDomainByID       = "/domains/{id:int}"
+	pathDomainHealth     = "/domains/{id:int}/health"
+	pathDomainDiagnose   = "/domains/{id:int}/health/diagnose"
 	// OB-6 DNS automation (ADR-007 decision 1): connect/revoke the domain's
 	// DNS provider, publish the planned record set, and read the drift
 	// verdict. Registered only when POSTA_DNS_AUTOMATION_ENABLED is set.
-	pathDomainDNSProvider    = "/domains/{id:int}/dns-provider"
-	pathDomainDNSPublish     = "/domains/{id:int}/dns-records/publish"
-	pathDomainDNSDrift       = "/domains/{id:int}/dns-drift"
+	pathDomainDNSProvider     = "/domains/{id:int}/dns-provider"
+	pathDomainDNSPublish      = "/domains/{id:int}/dns-records/publish"
+	pathDomainDNSDrift        = "/domains/{id:int}/dns-drift"
 	pathFormByID              = "/forms/{id:int}"
 	pathPlanByID              = "/plans/{id:int}"
 	pathSegmentByID           = "/segments/{id:int}"
 	pathSegmentContacts       = "/segments/{id:int}/contacts"
 	pathServerByID            = "/servers/{id:int}"
+	pathSMTPCredentialByID    = "/smtp-credentials/{id:int}"
 	pathSMTPServerByID        = "/smtp-servers/{id:int}"
 	pathSubscriberByID        = "/subscribers/{id:int}"
 	pathSubscriberListByID    = "/subscriber-lists/{id:int}"
@@ -65,5 +68,6 @@ const (
 	// pathSubscriberListMemberResend is the RF-F075 double-opt-in resend.
 	pathSubscriberListMemberResend = "/subscriber-lists/{id:int}/members/{subscriberId:int}/resend-confirmation"
 	pathUnsubscribeListByID        = "/unsubscribe-lists/{id:int}"
-	pathWorkspaceByID         = "/workspaces/{id:int}"
+	pathWorkspaceByID              = "/workspaces/{id:int}"
+	pathIDParam                    = "/{id:int}"
 )

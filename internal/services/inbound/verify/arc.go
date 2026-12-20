@@ -343,7 +343,7 @@ func verifyARCSeal(ctx context.Context, res Resolver, sets []*arcSet) error {
 	if err != nil {
 		return err
 	}
-	if !keyHashAllowed(key, algo) {
+	if !keyHashAllowed(key) {
 		return fmt.Errorf("inappropriate hash algorithm for the key record")
 	}
 	if !keyServiceAllowed(key.raw) {
@@ -405,7 +405,7 @@ func verifyARCMS(ctx context.Context, res Resolver, msg *rawMessage, set *arcSet
 		names = append(names, n)
 	}
 	if !hasFrom {
-		return fmt.Errorf("From field not signed")
+		return fmt.Errorf("from field not signed")
 	}
 
 	// RFC 6376 §3.7 hash step 1: the body hash.
@@ -438,7 +438,7 @@ func verifyARCMS(ctx context.Context, res Resolver, msg *rawMessage, set *arcSet
 	if err != nil {
 		return err
 	}
-	if !keyHashAllowed(key, algo) {
+	if !keyHashAllowed(key) {
 		return fmt.Errorf("inappropriate hash algorithm for the key record")
 	}
 	if !keyServiceAllowed(key.raw) {

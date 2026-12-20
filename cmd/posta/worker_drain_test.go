@@ -46,6 +46,9 @@ func TestShutdownServerNilEmbeddedWorker(t *testing.T) {
 	// The embedded worker is nil (not started / failed to start): the SF-109
 	// drain step must be skipped cleanly instead of dereferencing the handle.
 	shutdownServer(res)
+	if res.embeddedWorker != nil {
+		t.Fatalf("embedded worker handle set during shutdown: %v", res.embeddedWorker)
+	}
 }
 
 // drainTestTaskType names the task used by the drain test; it is local to the

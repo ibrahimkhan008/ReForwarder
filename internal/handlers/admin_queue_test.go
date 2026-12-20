@@ -841,9 +841,9 @@ func TestAdminQueuesOverviewReportsPaused(t *testing.T) {
 func TestAdminQueueActionPurgeArchivedBefore(t *testing.T) {
 	o, stub, evt := newQueueAdminServer(t)
 
-	oldTask := queueTaskFixture("task-old", 3, "dial tcp: i/o timeout") // failed a minute ago
-	manualTask := queueTaskFixture("task-manual", 0, "")                // parked without a failure: zero timestamp
-	freshTask := queueTaskFixture("task-fresh", 1, "conn refused")      // failed a minute ago too...
+	oldTask := queueTaskFixture("task-old", 3, "dial tcp: i/o timeout")      // failed a minute ago
+	manualTask := queueTaskFixture("task-manual", 0, "")                     // parked without a failure: zero timestamp
+	freshTask := queueTaskFixture("task-fresh", 1, "conn refused")           // failed a minute ago too...
 	freshTask.LastFailedAt = time.Now().Add(time.Hour).Truncate(time.Second) // ...but push it after the cutoff
 	stub.setTasks("archived", []*asynq.TaskInfo{oldTask, manualTask, freshTask})
 

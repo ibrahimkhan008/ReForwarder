@@ -96,7 +96,7 @@ var autoHColumns = map[string][]string{
 	"subscriber_lists": {"id", "user_id", "workspace_id", "name", "description", "type", "filter_rules", "double_opt_in", "created_at", "updated_at"},
 	// subscriber_list_members backs the RF-F075 double-opt-in handler tests:
 	// membership rows with their consent status.
-	"subscriber_list_members": {"id", "list_id", "subscriber_id", "status", "confirmed_at", "created_at"},
+	"subscriber_list_members":      {"id", "list_id", "subscriber_id", "status", "confirmed_at", "created_at"},
 	"subscriber_list_unsubscribes": {"id", "list_id", "subscriber_id", "reason", "unsubscribed_at"},
 }
 

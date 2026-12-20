@@ -56,16 +56,16 @@ func (s *vbState) addForwardCopy(id uint, uuid string, wsID uint, sender, srsPat
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	row := map[string]driver.Value{
-		"id":               int64(id),
-		"uuid":             uuid,
-		"user_id":          int64(11),
-		"workspace_id":     int64(wsID),
-		"sender":           sender,
-		"recipients":       "{friend@elsewhere.example}",
-		"status":           string(models.EmailStatusQueued),
-		"provenance":       models.EmailProvenanceSystemForward,
-		"srs_return_path":  srsPath,
-		"created_at":       timeNowUTC(),
+		"id":              int64(id),
+		"uuid":            uuid,
+		"user_id":         int64(11),
+		"workspace_id":    int64(wsID),
+		"sender":          sender,
+		"recipients":      "{friend@elsewhere.example}",
+		"status":          string(models.EmailStatusQueued),
+		"provenance":      models.EmailProvenanceSystemForward,
+		"srs_return_path": srsPath,
+		"created_at":      timeNowUTC(),
 	}
 	s.table["emails"] = append(s.table["emails"], row)
 }

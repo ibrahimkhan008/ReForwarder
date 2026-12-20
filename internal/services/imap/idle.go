@@ -20,7 +20,6 @@
 package imap
 
 import (
-	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -61,7 +60,7 @@ func (st *session) cmdIdle(cmd *commandTokens) error {
 			case <-stop:
 				return
 			case <-ticker.C:
-				st.applyNotifications(false)
+				st.applyNotifications()
 			}
 		}
 	}()
@@ -98,6 +97,3 @@ func (st *session) cmdIdle(cmd *commandTokens) error {
 	st.tagged(cmd.Tag, "OK", "IDLE terminated")
 	return nil
 }
-
-// errIdleBroken is reserved for the future server-initiated IDLE break.
-var errIdleBroken = errors.New("imap: idle broken by server")

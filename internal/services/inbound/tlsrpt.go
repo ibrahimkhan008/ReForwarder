@@ -162,7 +162,7 @@ func (s *Service) processTLSRPT(ctx context.Context, rec *models.InboundEmail) {
 // pass: the async parse worker is enqueued (its ApplyParsed hook offers the
 // record to the processor). Without a wired producer — dev mode — the parse
 // and the report processing run synchronously so the report is never lost.
-func (s *Service) ingestSystemTLSRPT(ctx context.Context, raw []byte, envelopeFrom string, envelopeTo []string, domain *models.Domain, rptAddress string, source models.InboundSource, clientIP string) (*models.InboundEmail, error) {
+func (s *Service) ingestSystemTLSRPT(ctx context.Context, raw []byte, envelopeFrom string, envelopeTo []string, domain *models.Domain, source models.InboundSource, clientIP string) (*models.InboundEmail, error) {
 	start := time.Now()
 	defer func() {
 		if s.onIngestMs != nil {

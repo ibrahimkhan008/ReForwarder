@@ -92,23 +92,23 @@ type MailboxResponse struct {
 
 // MailFolderResponse is one folder of a mailbox with its live counters.
 type MailFolderResponse struct {
-	ID          uint       `json:"id"`
-	MailboxID   uint       `json:"mailbox_id"`
-	ParentID    *uint      `json:"parent_id,omitempty"`
-	Name        string     `json:"name"`
-	IMAPPath    string     `json:"imap_path"`
-	UIDValidity uint32     `json:"uid_validity"`
-	UIDNext     uint32     `json:"uid_next"`
-	Subscribed  bool       `json:"subscribed"`
-	TotalCount  int64      `json:"total_count"`
-	UnseenCount int64      `json:"unseen_count"`
-	CreatedAt   time.Time  `json:"created_at"`
+	ID          uint      `json:"id"`
+	MailboxID   uint      `json:"mailbox_id"`
+	ParentID    *uint     `json:"parent_id,omitempty"`
+	Name        string    `json:"name"`
+	IMAPPath    string    `json:"imap_path"`
+	UIDValidity uint32    `json:"uid_validity"`
+	UIDNext     uint32    `json:"uid_next"`
+	Subscribed  bool      `json:"subscribed"`
+	TotalCount  int64     `json:"total_count"`
+	UnseenCount int64     `json:"unseen_count"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // MailAttachmentMeta is one entry of a message's attachment list. Index is
 // the 0-based position the download endpoint addresses.
 type MailAttachmentMeta struct {
-	Index       int   `json:"index"`
+	Index       int    `json:"index"`
 	Name        string `json:"name"`
 	ContentType string `json:"content_type"`
 	Size        int64  `json:"size"`
@@ -146,22 +146,22 @@ type MailMessageBody struct {
 
 // MailMessageResponse is the full message view: metadata + body + attachments.
 type MailMessageResponse struct {
-	ID          uint                `json:"id"`
-	UID         uint32              `json:"uid"`
-	FolderID    uint                `json:"folder_id"`
-	MessageID   string              `json:"message_id"`
-	Subject     string              `json:"subject"`
-	From        string              `json:"from"`
-	To          string              `json:"to"`
-	Cc          string              `json:"cc,omitempty"`
-	Date        time.Time           `json:"date"`
-	Size        int64               `json:"size"`
-	Flags       uint32              `json:"flags"`
-	FlagsList   []string            `json:"flags_list"`
-	ModSeq      uint64              `json:"mod_seq"`
-	Body        MailMessageBody     `json:"body"`
+	ID          uint                 `json:"id"`
+	UID         uint32               `json:"uid"`
+	FolderID    uint                 `json:"folder_id"`
+	MessageID   string               `json:"message_id"`
+	Subject     string               `json:"subject"`
+	From        string               `json:"from"`
+	To          string               `json:"to"`
+	Cc          string               `json:"cc,omitempty"`
+	Date        time.Time            `json:"date"`
+	Size        int64                `json:"size"`
+	Flags       uint32               `json:"flags"`
+	FlagsList   []string             `json:"flags_list"`
+	ModSeq      uint64               `json:"mod_seq"`
+	Body        MailMessageBody      `json:"body"`
 	Attachments []MailAttachmentMeta `json:"attachments"`
-	CreatedAt   time.Time           `json:"created_at"`
+	CreatedAt   time.Time            `json:"created_at"`
 }
 
 // MailFlagsResponse reports the post-store state of a flag update.
@@ -225,7 +225,7 @@ type MailFolderCreateRequest struct {
 }
 
 type MailFolderPatchRequest struct {
-	ID int `param:"id"`
+	ID   int `param:"id"`
 	Body struct {
 		Name       *string `json:"name" doc:"New folder name (rename); INBOX is refused"`
 		Subscribed *bool   `json:"subscribed" doc:"Toggle the folder subscription flag"`
@@ -253,11 +253,11 @@ type MailMessageRequest struct {
 type MailMessageFlagsRequest struct {
 	UID    int  `param:"uid"`
 	Folder uint `query:"folder"`
-	Body struct {
-		Seen     *bool  `json:"seen" doc:"Set/clear \\Seen"`
-		Flagged  *bool  `json:"flagged" doc:"Set/clear \\Flagged"`
-		Answered *bool  `json:"answered" doc:"Set/clear \\Answered"`
-		Draft    *bool  `json:"draft" doc:"Set/clear \\Draft"`
+	Body   struct {
+		Seen     *bool `json:"seen" doc:"Set/clear \\Seen"`
+		Flagged  *bool `json:"flagged" doc:"Set/clear \\Flagged"`
+		Answered *bool `json:"answered" doc:"Set/clear \\Answered"`
+		Draft    *bool `json:"draft" doc:"Set/clear \\Draft"`
 		// IfModSeq is the CONDSTORE-style precondition: when non-zero the
 		// store is refused with 409 unless the message's mod_seq still
 		// matches (mailstore.ErrFlagConflict).
@@ -268,14 +268,14 @@ type MailMessageFlagsRequest struct {
 type MailMessageMoveRequest struct {
 	UID    int  `param:"uid"`
 	Folder uint `query:"folder"`
-	Body struct {
+	Body   struct {
 		Target uint `json:"target" required:"true" doc:"Destination folder ID (same mailbox)"`
 	} `json:"body"`
 }
 
 type MailAttachmentRequest struct {
-	UID   int `param:"uid" doc:"Message UID within the folder"`
-	Index int `param:"index" doc:"0-based attachment index"`
+	UID    int  `param:"uid" doc:"Message UID within the folder"`
+	Index  int  `param:"index" doc:"0-based attachment index"`
 	Folder uint `query:"folder" doc:"Folder ID holding the message"`
 }
 
@@ -340,7 +340,7 @@ func (h *MailHandler) ListFolders(c *okapi.Context, req *MailFolderListRequest) 
 	}
 	out := make([]MailFolderResponse, 0, len(folders))
 	for i := range folders {
-		resp, err := h.folderResponse(req.Mailbox, userID, wsID, &folders[i])
+		resp, err := h.folderResponse(userID, wsID, &folders[i])
 		if err != nil {
 			return mailAbort(c, err)
 		}
@@ -359,7 +359,7 @@ func (h *MailHandler) CreateFolder(c *okapi.Context, req *MailFolderCreateReques
 	if err != nil {
 		return mailAbort(c, err)
 	}
-	resp, err := h.folderResponse(req.Body.Mailbox, userID, wsID, f)
+	resp, err := h.folderResponse(userID, wsID, f)
 	if err != nil {
 		return mailAbort(c, err)
 	}
@@ -389,11 +389,11 @@ func (h *MailHandler) PatchFolder(c *okapi.Context, req *MailFolderPatchRequest)
 	if req.Body.Name == nil && req.Body.Subscribed == nil {
 		return c.AbortBadRequest("nothing to update: set name and/or subscribed")
 	}
-	f, mb, err := h.store.GetFolderByID(folderID, userID, wsID)
+	f, _, err := h.store.GetFolderByID(folderID, userID, wsID)
 	if err != nil {
 		return mailAbort(c, err)
 	}
-	resp, err := h.folderResponse(mb.ID, userID, wsID, f)
+	resp, err := h.folderResponse(userID, wsID, f)
 	if err != nil {
 		return mailAbort(c, err)
 	}
@@ -856,7 +856,7 @@ func (h *MailHandler) resolveMessageReq(folderID uint, uid int, userID, wsID uin
 }
 
 // folderResponse builds the folder row plus its live counters.
-func (h *MailHandler) folderResponse(mailboxID, userID, wsID uint, f *models.MailFolder) (*MailFolderResponse, error) {
+func (h *MailHandler) folderResponse(userID, wsID uint, f *models.MailFolder) (*MailFolderResponse, error) {
 	counts, err := h.store.StatusCounts(f.ID, userID, wsID)
 	if err != nil {
 		return nil, err

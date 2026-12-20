@@ -37,7 +37,7 @@ import (
 // production-sized windows. err, when set, fails every call like a Redis
 // outage would.
 type fakeLeaseStore struct {
-	mu     sync.Mutex
+	mu      sync.Mutex
 	holders map[string]string // key -> holder (entry removed on expiry)
 	expires map[string]time.Time
 	err     error
@@ -119,8 +119,8 @@ type stubJob struct {
 	err  error
 }
 
-func (s *stubJob) Name() string       { return s.name }
-func (s *stubJob) Schedule() string   { return "0 0 1 1 *" } // yearly: never fires on its own in tests
+func (s *stubJob) Name() string     { return s.name }
+func (s *stubJob) Schedule() string { return "0 0 1 1 *" } // yearly: never fires on its own in tests
 func (s *stubJob) Run(_ context.Context, _ *asynq.Client) error {
 	if s.runs != nil {
 		s.runs.Add(1)

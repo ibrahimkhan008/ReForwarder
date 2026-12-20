@@ -101,7 +101,7 @@ func TestConcurrentAppendAndExpungeRace(t *testing.T) {
 	}
 	for f := 0; f < flaggers; f++ {
 		wg.Add(1)
-		go func(id int) {
+		go func() {
 			defer wg.Done()
 			for i := 0; i < 40; i++ {
 				page, err := svc.ListMessages(folder.ID, 1, 0, ListFilter{}, 1, 10)
@@ -122,7 +122,7 @@ func TestConcurrentAppendAndExpungeRace(t *testing.T) {
 					}
 				}
 			}
-		}(f)
+		}()
 	}
 	for e := 0; e < expungers; e++ {
 		wg.Add(1)

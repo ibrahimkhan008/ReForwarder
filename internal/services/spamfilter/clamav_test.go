@@ -135,18 +135,18 @@ func (f *fakeClamd) handle(conn net.Conn) {
 	}
 }
 
-func clientFor(f *fakeClamd, failMode ClamFailMode) *ClamdClient {
+func clientFor(f *fakeClamd) *ClamdClient {
 	return NewClamdClient(ClamdConfig{
 		Host:     f.addr(),
 		Port:     f.port(),
 		Timeout:  5 * time.Second,
-		FailMode: failMode,
+		FailMode: ClamFailOpen,
 	})
 }
 
 func TestClamdScanClean(t *testing.T) {
 	f := startFakeClamd(t, "stream: OK")
-	c := clientFor(f, ClamFailOpen)
+	c := clientFor(f)
 	res, err := c.Scan(context.Background(), []byte("hello world"))
 	if err != nil {
 		t.Fatalf("scan: %v", err)
@@ -161,7 +161,7 @@ func TestClamdScanClean(t *testing.T) {
 
 func TestClamdScanInfected(t *testing.T) {
 	f := startFakeClamd(t, "stream: Eicar-Test-Signature FOUND")
-	c := clientFor(f, ClamFailOpen)
+	c := clientFor(f)
 	res, err := c.Scan(context.Background(), []byte(eicarSample))
 	if err != nil {
 		t.Fatalf("scan: %v", err)
@@ -176,14 +176,14 @@ func TestClamdScanInfected(t *testing.T) {
 
 func TestClamdPing(t *testing.T) {
 	f := startFakeClamd(t, "stream: OK")
-	if err := clientFor(f, ClamFailOpen).Ping(context.Background()); err != nil {
+	if err := clientFor(f).Ping(context.Background()); err != nil {
 		t.Fatalf("ping: %v", err)
 	}
 }
 
 func TestClamdUnexpectedResponseIsError(t *testing.T) {
 	f := startFakeClamd(t, "size limit exceeded")
-	c := clientFor(f, ClamFailOpen)
+	c := clientFor(f)
 	res, err := c.Scan(context.Background(), []byte("payload"))
 	if err == nil {
 		t.Fatal("expected error for unexpected clamd response")

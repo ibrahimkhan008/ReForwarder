@@ -191,13 +191,12 @@ func TestMXAllowed(t *testing.T) {
 // ---------- policy client cache behavior ----------
 
 type stsFakeClient struct {
-	txtCalls  int
-	fetches   int
-	txt       []string
-	txtErr    error
-	body      []byte
-	fetchErr  error
-	statusCod int
+	txtCalls int
+	fetches  int
+	txt      []string
+	txtErr   error
+	body     []byte
+	fetchErr error
 }
 
 func (f *stsFakeClient) lookupTXT(context.Context, string) ([]string, error) {

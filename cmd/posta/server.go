@@ -28,8 +28,8 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/emersion/go-smtp"
@@ -41,8 +41,8 @@ import (
 	cronpkg "github.com/goposta/posta/internal/cron"
 	"github.com/goposta/posta/internal/cron/jobs"
 	"github.com/goposta/posta/internal/logging"
-	"github.com/goposta/posta/internal/metrics"
 	"github.com/goposta/posta/internal/memorywatch"
+	"github.com/goposta/posta/internal/metrics"
 	"github.com/goposta/posta/internal/models"
 	"github.com/goposta/posta/internal/observability"
 	"github.com/goposta/posta/internal/routes"
@@ -59,8 +59,8 @@ import (
 	"github.com/goposta/posta/internal/services/mailauth"
 	"github.com/goposta/posta/internal/services/mailstore"
 	"github.com/goposta/posta/internal/services/managesieve"
-	"github.com/goposta/posta/internal/services/meticalert"
 	"github.com/goposta/posta/internal/services/messages"
+	"github.com/goposta/posta/internal/services/meticalert"
 	"github.com/goposta/posta/internal/services/mta"
 	"github.com/goposta/posta/internal/services/notification"
 	"github.com/goposta/posta/internal/services/pop3"
@@ -72,15 +72,15 @@ import (
 	"github.com/goposta/posta/internal/services/seeder"
 	"github.com/goposta/posta/internal/services/settings"
 	"github.com/goposta/posta/internal/services/smtprelay"
-	"github.com/goposta/posta/internal/services/tlsrpt"
 	"github.com/goposta/posta/internal/services/spamfilter"
+	"github.com/goposta/posta/internal/services/tlsrpt"
 	"github.com/goposta/posta/internal/services/tracking"
 	"github.com/goposta/posta/internal/services/updatecheck"
 	"github.com/goposta/posta/internal/services/webhook"
 	"github.com/goposta/posta/internal/services/workermon"
 	workspacesvc "github.com/goposta/posta/internal/services/workspace"
-	"github.com/goposta/posta/internal/storage"
 	"github.com/goposta/posta/internal/services/workspaceprovision"
+	"github.com/goposta/posta/internal/storage"
 	"github.com/goposta/posta/internal/storage/blob"
 	"github.com/goposta/posta/internal/storage/migration"
 	"github.com/goposta/posta/internal/storage/migration/upgrade"
@@ -101,7 +101,7 @@ type serverResources struct {
 	redis          *redis.Client
 	smtpInbound    *smtp.Server
 	smtpRelay      *smtp.Server
-	lmtp *smtp.Server
+	lmtp           *smtp.Server
 	smtpSubmission *smtp.Server
 	// pop3 is the OB-4 W3 POP3 server (ADR-004 decision 2); nil unless
 	// POSTA_POP3_ENABLED=true and the listener started.
@@ -328,12 +328,7 @@ func runServer(cli *okapicli.CLI) {
 				if cfg.EmbeddedWorker {
 					// SF-109: keep the worker handle so shutdownServer can drain
 					// in-flight task claims before the producer/Redis close.
-					ew, ewErr := startEmbeddedWorker(res.db, cfg, res.blobStore, notifier, inboundBus, res.cronManager)
-					if ewErr != nil {
-						logger.Error("failed to start embedded worker", "error", ewErr)
-					} else {
-						res.embeddedWorker = ew
-					}
+					res.embeddedWorker = startEmbeddedWorker(res.db, cfg, res.blobStore, notifier, inboundBus)
 				}
 			}
 
@@ -355,7 +350,8 @@ func runServer(cli *okapicli.CLI) {
 			}
 
 			if cfg.InboundEnabled && !cfg.DevMode {
-				if srv, err := startInboundSMTPServer(res.db, cfg, res.blobStore, res.producer, inboundBus, secEng, res.memWatch); err != nil {
+				if srv, err := startInboundSMTPServer(res.db, cfg, res.blobStore, res.producer,
+					inboundBus, secEng, res.memWatch); err != nil {
 					logger.Error("failed to start inbound SMTP server", "error", err)
 				} else {
 					res.smtpInbound = srv
@@ -366,7 +362,8 @@ func runServer(cli *okapicli.CLI) {
 			// sharing the inbound Backend with the SMTP receiver. Off by
 			// default (POSTA_LMTP_ENABLED).
 			if cfg.LMTPEnabled && !cfg.DevMode {
-				if srv, err := startLMTPServer(res.db, cfg, res.blobStore, res.producer, inboundBus, secEng, res.memWatch); err != nil {
+				if srv, err := startLMTPServer(res.db, cfg, res.blobStore, res.producer,
+					inboundBus, secEng, res.memWatch); err != nil {
 					logger.Error("failed to start LMTP server", "error", err)
 				} else {
 					res.lmtp = srv
@@ -449,7 +446,7 @@ func runServer(cli *okapicli.CLI) {
 				arfJob := jobs.NewARFReportJob(
 					res.db,
 					arf.NewAggregator(res.db),
-					newARFReportSender(emailSvc, cfg, repositories.NewARFReportRepository(res.db)),
+					newARFReportSender(emailSvc, repositories.NewARFReportRepository(res.db)),
 					"auth-failure-reports@"+cfg.ARFReportOrgDomain,
 					cfg.ARFReportOrgDomain,
 					config.Version,
@@ -495,30 +492,30 @@ func runServer(cli *okapicli.CLI) {
 			}
 
 			// POP3 server (OB-4 W3, ADR-004 decision 2): classic POP3 against
-				// the mailstore INBOX, app-password-only auth, TLS enforced
-				// (STLS required on the plaintext port; implicit TLS on 995 when
-				// POSTA_POP3_TLS_PORT is served). Off by default
-				// (POSTA_POP3_ENABLED).
-				if cfg.POP3.Enabled && !cfg.DevMode {
-					if srv, err := startPOP3Server(res.db, cfg, res.blobStore, secEng, res.certMgr); err != nil {
-						logger.Error("failed to start POP3 server", "error", err)
-					} else {
-						res.pop3 = srv
-					}
+			// the mailstore INBOX, app-password-only auth, TLS enforced
+			// (STLS required on the plaintext port; implicit TLS on 995 when
+			// POSTA_POP3_TLS_PORT is served). Off by default
+			// (POSTA_POP3_ENABLED).
+			if cfg.POP3.Enabled && !cfg.DevMode {
+				if srv, err := startPOP3Server(res.db, cfg, res.blobStore, secEng, res.certMgr); err != nil {
+					logger.Error("failed to start POP3 server", "error", err)
+				} else {
+					res.pop3 = srv
 				}
+			}
 
-				// IMAP4rev1 server (OB-4 W2, ADR-004 decision 1): the ADR-004
-				// command subset over the mailstore, app-password-only auth,
-				// TLS enforced (STARTTLS required before auth on 143; implicit
-				// TLS on 993 when POSTA_IMAP_TLS_PORT is served). Off by
-				// default (POSTA_IMAP_ENABLED).
-				if cfg.IMAP.Enabled && !cfg.DevMode {
-					if srv, err := startIMAPServer(res.db, cfg, res.blobStore, secEng, res.redis, res.certMgr); err != nil {
-						logger.Error("failed to start IMAP server", "error", err)
-					} else {
-						res.imap = srv
-					}
+			// IMAP4rev1 server (OB-4 W2, ADR-004 decision 1): the ADR-004
+			// command subset over the mailstore, app-password-only auth,
+			// TLS enforced (STARTTLS required before auth on 143; implicit
+			// TLS on 993 when POSTA_IMAP_TLS_PORT is served). Off by
+			// default (POSTA_IMAP_ENABLED).
+			if cfg.IMAP.Enabled && !cfg.DevMode {
+				if srv, err := startIMAPServer(res.db, cfg, res.blobStore, secEng, res.redis, res.certMgr); err != nil {
+					logger.Error("failed to start IMAP server", "error", err)
+				} else {
+					res.imap = srv
 				}
+			}
 
 			// ManageSieve server (SF-86, the ADR-004 amendment): the RFC
 			// 5804 script-management surface over the per-mailbox filter
@@ -780,7 +777,13 @@ func splitList(v string) []string {
 // platform settings (spam_score_quarantine / spam_score_reject). Returns nil
 // when POSTA_SPAM_FILTER_ENABLED=false — every handler then keeps the
 // pre-filter behavior.
-func newInboundFilter(db *gorm.DB, cfg *config.Config, svc *inbound.Service, blobStore blob.Store, dispatcher *webhook.Dispatcher, cronManager *cronpkg.Manager) *worker.InboundFilter {
+func newInboundFilter(
+	db *gorm.DB,
+	cfg *config.Config,
+	svc *inbound.Service,
+	blobStore blob.Store,
+	dispatcher *webhook.Dispatcher,
+) *worker.InboundFilter {
 	if !cfg.SpamFilterEnabled {
 		return nil
 	}
@@ -846,10 +849,7 @@ func startInboundSMTPServer(
 	secEng *security.Engine,
 	memWatch *memorywatch.Watchdog,
 ) (*smtp.Server, error) {
-	backend, err := newInboundBackend(db, cfg, blobStore, producer, bus, secEng, memWatch)
-	if err != nil {
-		return nil, err
-	}
+	backend := newInboundBackend(db, cfg, blobStore, producer, bus, secEng, memWatch)
 	srv, err := inbound.NewSMTPServer(backend, inbound.SMTPConfig{
 		Host:           cfg.InboundSMTPHost,
 		Port:           cfg.InboundSMTPPort,
@@ -878,7 +878,8 @@ func startInboundSMTPServer(
 		// the security layer — every accepted SMTP connection meters its
 		// aggregate inbound bytes (throttled past 80%, disconnected past the
 		// budget).
-		listener := security.NewCountingListener(memorywatch.BudgetListener(l, newConnByteBudget(cfg)), secEng, cfg.InboundSMTPPort, "smtp")
+		listener := security.NewCountingListener(
+			memorywatch.BudgetListener(l, newConnByteBudget(cfg)), secEng, cfg.InboundSMTPPort, "smtp")
 		err = srv.Serve(listener)
 		if err != nil && !errors.Is(err, net.ErrClosed) && !errors.Is(err, smtp.ErrServerClosed) {
 			logger.Error("inbound SMTP server error", "error", err)
@@ -901,10 +902,7 @@ func startLMTPServer(
 	secEng *security.Engine,
 	memWatch *memorywatch.Watchdog,
 ) (*smtp.Server, error) {
-	backend, err := newInboundBackend(db, cfg, blobStore, producer, bus, secEng, memWatch)
-	if err != nil {
-		return nil, err
-	}
+	backend := newInboundBackend(db, cfg, blobStore, producer, bus, secEng, memWatch)
 	srv, err := inbound.NewLMTPServer(backend, inbound.SMTPConfig{
 		Host:           cfg.InboundSMTPHost,
 		Port:           cfg.LMTPPort,
@@ -925,7 +923,8 @@ func startLMTPServer(
 			logger.Error("LMTP server error", "error", err)
 			return
 		}
-		listener := security.NewCountingListener(memorywatch.BudgetListener(l, newConnByteBudget(cfg)), secEng, cfg.LMTPPort, "lmtp")
+		listener := security.NewCountingListener(
+			memorywatch.BudgetListener(l, newConnByteBudget(cfg)), secEng, cfg.LMTPPort, "lmtp")
 		err = srv.Serve(listener)
 		if err != nil && !errors.Is(err, net.ErrClosed) && !errors.Is(err, smtp.ErrServerClosed) {
 			logger.Error("LMTP server error", "error", err)
@@ -944,7 +943,7 @@ func newInboundBackend(
 	bus *eventbus.EventBus,
 	secEng *security.Engine,
 	memWatch *memorywatch.Watchdog,
-) (*inbound.Backend, error) {
+) *inbound.Backend {
 	inboundRepo := repositories.NewInboundEmailRepository(db)
 	domainRepo := repositories.NewDomainRepository(db)
 	suppressionRepo := repositories.NewSuppressionRepository(db)
@@ -1011,7 +1010,8 @@ func newInboundBackend(
 			logger.Info("hosted-mailbox delivery enabled", "auto_provision", cfg.MailstoreAutoProvision)
 		}
 	} else {
-		logger.Warn("hosted-mailbox delivery disabled (needs blob store + POSTA_ENCRYPTION_KEY); deliver routes stay archive-only")
+		logger.Warn("hosted-mailbox delivery disabled " +
+			"(needs blob store + POSTA_ENCRYPTION_KEY); deliver routes stay archive-only")
 	}
 
 	// OB-2 (ADR-002 decision 4): the VERP return-path feature — bounce
@@ -1040,7 +1040,7 @@ func newInboundBackend(
 	backend.SetSecurity(secEng)
 	// SF-108: session-refusal backpressure while the heap is over budget.
 	backend.SetMemoryGuard(memWatch)
-	return backend, nil
+	return backend
 }
 
 // startSMTPRelayServer configures and launches the built-in SMTP Relay
@@ -1085,7 +1085,8 @@ func startSMTPRelayServer(
 			logger.Error("SMTP relay server error", "error", err)
 			return
 		}
-		listener := security.NewCountingListener(memorywatch.BudgetListener(l, newConnByteBudget(cfg)), secEng, cfg.SMTPRelayPort, "smtp")
+		listener := security.NewCountingListener(
+			memorywatch.BudgetListener(l, newConnByteBudget(cfg)), secEng, cfg.SMTPRelayPort, "smtp")
 		err = srv.Serve(listener)
 		if err != nil && !errors.Is(err, net.ErrClosed) && !errors.Is(err, smtp.ErrServerClosed) {
 			logger.Error("SMTP relay server error", "error", err)
@@ -1134,7 +1135,11 @@ func newTLSRPTSender(emailSvc *email.Service, cfg *config.Config) tlsrpt.Sender 
 // (no suppression, quota or marketing limits apply to it, mirroring the
 // forwarding and TLS-RPT postures). The document is attached gzipped per
 // RFC 7489 §7.2.3.
-func newDMARCReportSender(emailSvc *email.Service, cfg *config.Config, sentRepo *repositories.DMARCSentReportRepository) dmarc.Sender {
+func newDMARCReportSender(
+	emailSvc *email.Service,
+	cfg *config.Config,
+	sentRepo *repositories.DMARCSentReportRepository,
+) dmarc.Sender {
 	return dmarc.SenderFunc(func(ctx context.Context, req *dmarc.OutboundReportRequest) error {
 		filename, body, err := dmarc.GzipAttachment(req)
 		if err != nil {
@@ -1168,16 +1173,16 @@ func newDMARCReportSender(emailSvc *email.Service, cfg *config.Config, sentRepo 
 			errorMessage = sendErr.Error()
 		}
 		if rerr := sentRepo.Record(&models.DMARCSentReport{
-			ReportID:      req.ReportID,
+			ReportID:       req.ReportID,
 			ReportedDomain: req.PolicyDomain,
-			Policy:        "",
-			WindowStart:   req.WindowStart,
-			WindowEnd:     req.WindowEnd,
-			RuaAddresses:  marshalJSONList(req.To),
-			RecordCount:   0,
-			Document:      string(req.XML),
-			Status:        status,
-			ErrorMessage:  errorMessage,
+			Policy:         "",
+			WindowStart:    req.WindowStart,
+			WindowEnd:      req.WindowEnd,
+			RuaAddresses:   marshalJSONList(req.To),
+			RecordCount:    0,
+			Document:       string(req.XML),
+			Status:         status,
+			ErrorMessage:   errorMessage,
 		}); rerr != nil {
 			logger.Error("dmarc: failed to record the sent report", "report_id", req.ReportID, "error", rerr)
 		}
@@ -1203,7 +1208,10 @@ func marshalJSONList(items []string) string {
 // suppression, quota or marketing limits apply to it, mirroring the
 // forwarding, TLS-RPT and DMARC postures). The document IS the complete
 // multipart/report body per RFC 5965 §6.
-func newARFReportSender(emailSvc *email.Service, cfg *config.Config, arfRepo *repositories.ARFReportRepository) arf.Sender {
+func newARFReportSender(
+	emailSvc *email.Service,
+	arfRepo *repositories.ARFReportRepository,
+) arf.Sender {
 	return arf.SenderFunc(func(ctx context.Context, req *arf.OutboundReportRequest) error {
 		_, sendErr := emailSvc.SendSystemARF(ctx, &email.SystemARFRequest{
 			UserID:      req.UserID,
@@ -1252,7 +1260,8 @@ func newARFReportSender(emailSvc *email.Service, cfg *config.Config, arfRepo *re
 // the outbound bind IP). Domains left in the default 'relay' mode never touch
 // the executor.
 func newMTAExecutor(db *gorm.DB, cfg *config.Config) *mta.Executor {
-	executor := mta.NewExecutor(mta.NewResolver(), mta.NewBudgetKeeper(time.Hour), repositories.NewMTADeliveryAttemptRepository(db))
+	executor := mta.NewExecutor(mta.NewResolver(), mta.NewBudgetKeeper(time.Hour),
+		repositories.NewMTADeliveryAttemptRepository(db))
 	// SF-50 (ADR-001 amendment): the transport-policy delivery gate — the
 	// sender domain's enabled policies evaluated against the delivery-time
 	// envelope facts; the first match's overrides merge into the per-domain
@@ -1373,13 +1382,65 @@ func startSubmissionServer(
 			logger.Error("submission server error", "error", err)
 			return
 		}
-		listener := security.NewCountingListener(memorywatch.BudgetListener(l, newConnByteBudget(cfg)), secEng, cfg.SubmissionPort, "smtp")
+		listener := security.NewCountingListener(
+			memorywatch.BudgetListener(l, newConnByteBudget(cfg)), secEng, cfg.SubmissionPort, "smtp")
 		err = srv.Serve(listener)
 		if err != nil && !errors.Is(err, net.ErrClosed) && !errors.Is(err, smtp.ErrServerClosed) {
 			logger.Error("submission server error", "error", err)
 		}
 	}()
 	return srv, nil
+}
+
+// tlsModeNone labels the plaintext-listener log line of a mail server that
+// serves no TLS at all.
+const tlsModeNone = "none"
+
+// mailListenerTLSConfig wires the TLS posture shared by the POP3, IMAP and
+// ManageSieve listeners (OB-6 W2, SF-34/ADR-007 decision 3): with the ACME
+// manager present, the implicit-TLS listener serves the per-domain SNI map —
+// static certificate first for the names it covers, ACME-issued certificates
+// for the map's hosts, the static certificate as the fallback otherwise.
+// Without a static certificate at all, the SNI map alone serves the listener
+// (ACME-only). protocol names the service in certificate-load errors (e.g.
+// "POP3") and envPrefix the TLS configuration variables (e.g. "POSTA_POP3")
+// in the missing-certificate error. A nil config means the listener serves
+// no TLS.
+func mailListenerTLSConfig(
+	certMgr *certmanager.Manager,
+	mcfg config.MailProtocolConfig,
+	protocol, envPrefix string,
+) (*tls.Config, error) {
+	if mcfg.TLSCertFile != "" && mcfg.TLSKeyFile != "" {
+		base, certErr := tls.LoadX509KeyPair(mcfg.TLSCertFile, mcfg.TLSKeyFile)
+		if certErr != nil {
+			return nil, fmt.Errorf("load %s TLS cert: %w", protocol, certErr)
+		}
+		if certMgr != nil {
+			// Parse the leaf so SNI coverage checks can read the SANs.
+			parsed, parseErr := certmanager.StaticCertFromFiles(mcfg.TLSCertFile, mcfg.TLSKeyFile)
+			if parseErr != nil {
+				return nil, fmt.Errorf("load %s TLS cert: %w", protocol, parseErr)
+			}
+			return certMgr.MailListenerTLSConfig(parsed), nil
+		}
+		return &tls.Config{
+			Certificates: []tls.Certificate{base},
+			ServerName:   mcfg.Hostname,
+			MinVersion:   tls.VersionTLS12,
+		}, nil
+	}
+	if certMgr != nil && mcfg.TLSPort > 0 {
+		// ACME-only implicit-TLS listener: every certificate comes from the
+		// SNI map; unknown SNI fails the handshake (fail-closed).
+		return certMgr.MailListenerTLSConfig(nil), nil
+	}
+	if mcfg.TLSPort > 0 {
+		return nil, fmt.Errorf(
+			"%s TLS port configured without %s_TLS_CERT_FILE/%s_TLS_KEY_FILE (implicit TLS serves no cleartext)",
+			protocol, envPrefix, envPrefix)
+	}
+	return nil, nil
 }
 
 // startPOP3Server configures and launches the POP3 server (OB-4 W3,
@@ -1447,37 +1508,12 @@ func startPOP3Server(
 	// fallback otherwise. Without a static certificate at all, the SNI map
 	// alone serves the listener (ACME-only). The plaintext/STLS listener
 	// shares the same configuration.
-	var tlsCfg *tls.Config
-	switch {
-	case mcfg.TLSCertFile != "" && mcfg.TLSKeyFile != "":
-		base, certErr := tls.LoadX509KeyPair(mcfg.TLSCertFile, mcfg.TLSKeyFile)
-		if certErr != nil {
-			return nil, fmt.Errorf("load POP3 TLS cert: %w", certErr)
-		}
-		baseCert := base
-		if certMgr != nil {
-			// Parse the leaf so SNI coverage checks can read the SANs.
-			parsed, parseErr := certmanager.StaticCertFromFiles(mcfg.TLSCertFile, mcfg.TLSKeyFile)
-			if parseErr != nil {
-				return nil, fmt.Errorf("load POP3 TLS cert: %w", parseErr)
-			}
-			baseCert = *parsed
-			tlsCfg = certMgr.MailListenerTLSConfig(parsed)
-		} else {
-			tlsCfg = &tls.Config{
-				Certificates: []tls.Certificate{baseCert},
-				ServerName:   mcfg.Hostname,
-				MinVersion:   tls.VersionTLS12,
-			}
-		}
+	tlsCfg, tlsErr := mailListenerTLSConfig(certMgr, mcfg, "POP3", "POSTA_POP3")
+	if tlsErr != nil {
+		return nil, tlsErr
+	}
+	if tlsCfg != nil {
 		srv.SetTLSConfig(tlsCfg)
-	case certMgr != nil && mcfg.TLSPort > 0:
-		// ACME-only implicit-TLS listener: every certificate comes from the
-		// SNI map; unknown SNI fails the handshake (fail-closed).
-		tlsCfg = certMgr.MailListenerTLSConfig(nil)
-		srv.SetTLSConfig(tlsCfg)
-	case mcfg.TLSPort > 0:
-		return nil, errors.New("POP3 TLS port configured without POSTA_POP3_TLS_CERT_FILE/POSTA_POP3_TLS_KEY_FILE (implicit TLS serves no cleartext)")
 	}
 
 	// Plaintext/STARTTLS listener: banned peers are dropped at accept by the
@@ -1490,7 +1526,7 @@ func startPOP3Server(
 		listener := security.NewCountingListener(l, secEng, mcfg.Port, "pop3")
 		go func() {
 			logger.Info("POP3 server listening", "addr", listener.Addr().String(),
-				"tls", map[bool]string{true: "stls", false: "none"}[tlsCfg != nil])
+				"tls", map[bool]string{true: "stls", false: tlsModeNone}[tlsCfg != nil])
 			if err := srv.Serve(listener); err != nil && !errors.Is(err, net.ErrClosed) {
 				logger.Error("POP3 server error", "error", err)
 			}
@@ -1542,7 +1578,8 @@ func startManageSieveServer(
 	// and the at-rest key (ADR-003) — refuse to start rather than serve a
 	// listener that cannot resolve any mailbox.
 	if blobStore == nil || cfg.EncryptionKey == "" {
-		return nil, errors.New("ManageSieve requires the blob store and POSTA_ENCRYPTION_KEY (script mailboxes resolve through the mailstore)")
+		return nil, errors.New("ManageSieve requires the blob store and POSTA_ENCRYPTION_KEY " +
+			"(script mailboxes resolve through the mailstore)")
 	}
 	msSvc, err := mailstore.New(db, mailstore.ZstdBlobCodec{}, blobStore, nil)
 	if err != nil {
@@ -1590,36 +1627,12 @@ func startManageSieveServer(
 	// TLS wiring: identical posture to POP3 — the static pair first, the
 	// ACME SNI map when the manager is present, ACME-only when no static
 	// pair is configured.
-	var tlsCfg *tls.Config
-	switch {
-	case mcfg.TLSCertFile != "" && mcfg.TLSKeyFile != "":
-		base, certErr := tls.LoadX509KeyPair(mcfg.TLSCertFile, mcfg.TLSKeyFile)
-		if certErr != nil {
-			return nil, fmt.Errorf("load ManageSieve TLS cert: %w", certErr)
-		}
-		baseCert := base
-		if certMgr != nil {
-			parsed, parseErr := certmanager.StaticCertFromFiles(mcfg.TLSCertFile, mcfg.TLSKeyFile)
-			if parseErr != nil {
-				return nil, fmt.Errorf("load ManageSieve TLS cert: %w", parseErr)
-			}
-			baseCert = *parsed
-			tlsCfg = certMgr.MailListenerTLSConfig(parsed)
-		} else {
-			tlsCfg = &tls.Config{
-				Certificates: []tls.Certificate{baseCert},
-				ServerName:   mcfg.Hostname,
-				MinVersion:   tls.VersionTLS12,
-			}
-		}
+	tlsCfg, tlsErr := mailListenerTLSConfig(certMgr, mcfg, "ManageSieve", "POSTA_MANAGESIEVE")
+	if tlsErr != nil {
+		return nil, tlsErr
+	}
+	if tlsCfg != nil {
 		srv.SetTLSConfig(tlsCfg)
-	case certMgr != nil && mcfg.TLSPort > 0:
-		// ACME-only implicit-TLS listener: every certificate comes from the
-		// SNI map; unknown SNI fails the handshake (fail-closed).
-		tlsCfg = certMgr.MailListenerTLSConfig(nil)
-		srv.SetTLSConfig(tlsCfg)
-	case mcfg.TLSPort > 0:
-		return nil, errors.New("ManageSieve TLS port configured without POSTA_MANAGESIEVE_TLS_CERT_FILE/POSTA_MANAGESIEVE_TLS_KEY_FILE (implicit TLS serves no cleartext)")
 	}
 
 	// Plaintext/STARTTLS listener: banned peers are dropped at accept by the
@@ -1632,7 +1645,7 @@ func startManageSieveServer(
 		listener := security.NewCountingListener(l, secEng, mcfg.Port, "managesieve")
 		go func() {
 			logger.Info("ManageSieve server listening", "addr", listener.Addr().String(),
-				"tls", map[bool]string{true: "starttls", false: "none"}[tlsCfg != nil])
+				"tls", map[bool]string{true: "starttls", false: tlsModeNone}[tlsCfg != nil])
 			if err := srv.Serve(listener); err != nil && !errors.Is(err, net.ErrClosed) {
 				logger.Error("ManageSieve server error", "error", err)
 			}
@@ -1734,36 +1747,12 @@ func startIMAPServer(
 	// present; the static certificate covers its own names first and remains
 	// the fallback otherwise; without a static certificate the map alone
 	// serves the listener (fail-closed for unknown SNI).
-	var tlsCfg *tls.Config
-	switch {
-	case mcfg.TLSCertFile != "" && mcfg.TLSKeyFile != "":
-		base, certErr := tls.LoadX509KeyPair(mcfg.TLSCertFile, mcfg.TLSKeyFile)
-		if certErr != nil {
-			return nil, fmt.Errorf("load IMAP TLS cert: %w", certErr)
-		}
-		baseCert := base
-		if certMgr != nil {
-			// Parse the leaf so SNI coverage checks can read the SANs.
-			parsed, parseErr := certmanager.StaticCertFromFiles(mcfg.TLSCertFile, mcfg.TLSKeyFile)
-			if parseErr != nil {
-				return nil, fmt.Errorf("load IMAP TLS cert: %w", parseErr)
-			}
-			baseCert = *parsed
-			tlsCfg = certMgr.MailListenerTLSConfig(parsed)
-		} else {
-			tlsCfg = &tls.Config{
-				Certificates: []tls.Certificate{baseCert},
-				ServerName:   mcfg.Hostname,
-				MinVersion:   tls.VersionTLS12,
-			}
-		}
+	tlsCfg, tlsErr := mailListenerTLSConfig(certMgr, mcfg, "IMAP", "POSTA_IMAP")
+	if tlsErr != nil {
+		return nil, tlsErr
+	}
+	if tlsCfg != nil {
 		srv.SetTLSConfig(tlsCfg)
-	case certMgr != nil && mcfg.TLSPort > 0:
-		// ACME-only implicit-TLS listener (993).
-		tlsCfg = certMgr.MailListenerTLSConfig(nil)
-		srv.SetTLSConfig(tlsCfg)
-	case mcfg.TLSPort > 0:
-		return nil, errors.New("IMAP TLS port configured without POSTA_IMAP_TLS_CERT_FILE/POSTA_IMAP_TLS_KEY_FILE (implicit TLS serves no cleartext)")
 	}
 
 	// Plaintext/STARTTLS listener (143): banned peers are dropped at accept
@@ -1776,7 +1765,7 @@ func startIMAPServer(
 		listener := security.NewCountingListener(l, secEng, mcfg.Port, "imap")
 		go func() {
 			logger.Info("IMAP server listening", "addr", listener.Addr().String(),
-				"tls", map[bool]string{true: "starttls", false: "none"}[tlsCfg != nil])
+				"tls", map[bool]string{true: "starttls", false: tlsModeNone}[tlsCfg != nil])
 			if err := srv.Serve(listener); err != nil && !errors.Is(err, net.ErrClosed) {
 				logger.Error("IMAP server error", "error", err)
 			}
@@ -1827,8 +1816,7 @@ func startEmbeddedWorker(db *gorm.DB,
 	cfg *config.Config,
 	blobStore blob.Store,
 	notifier *notification.Service,
-	bus *eventbus.EventBus,
-	cronManager *cronpkg.Manager) (*asynq.Server, error) {
+	bus *eventbus.EventBus) *asynq.Server {
 	dispatcher := newWebhookDispatcher(db, cfg)
 
 	handler := worker.NewEmailSendHandler(
@@ -1891,7 +1879,8 @@ func startEmbeddedWorker(db *gorm.DB,
 	// SF-10: RFC 3464 notifications for terminally failed locally-originated
 	// mail — gated by POSTA_DSN_ENABLED; the mailer rides the automation
 	// service's outbound pipeline (same enqueuer seam).
-	dsnMailer := newAutomationEmailService(db, cfg, worker.NewProducer(cfg.Redis.AsynqRedisOpt(), cfg.WorkerMaxRetries), blobStore)
+	dsnMailer := newAutomationEmailService(db, cfg,
+		worker.NewProducer(cfg.Redis.AsynqRedisOpt(), cfg.WorkerMaxRetries), blobStore)
 	handler.SetDSNMailer(dsnMailer)
 	handler.SetDSNEnabled(cfg.DSNEnabled)
 	handler.SetDSNReportingMTA(cfg.MTAEhloName)
@@ -1983,7 +1972,7 @@ func startEmbeddedWorker(db *gorm.DB,
 		// parse worker covers SMTP-ingested mail, the process handler covers
 		// webhook-ingested mail. One shared step instance; nil (disabled)
 		// keeps the pre-filter behavior on both.
-		inboundFilter := newInboundFilter(db, cfg, parseSvc, blobStore, newWebhookDispatcher(db, cfg), cronManager)
+		inboundFilter := newInboundFilter(db, cfg, parseSvc, blobStore, newWebhookDispatcher(db, cfg))
 		inboundHandler.SetFilter(inboundFilter)
 		parseHandler.SetFilter(inboundFilter)
 		mux.HandleFunc(worker.TypeInboundParse, parseHandler.ProcessTask)
@@ -2033,7 +2022,7 @@ func startEmbeddedWorker(db *gorm.DB,
 	logger.Info("async email delivery enabled (embedded worker)")
 	// SF-109: the handle is returned while Run drains in the background;
 	// shutdownServer owns the Shutdown() call (see shutdownServer).
-	return srv, nil
+	return srv
 }
 
 // initCronManager creates and registers scheduled jobs.
@@ -2218,7 +2207,8 @@ func initCronManager(
 			if client, err := storage.NewRedis(cfg.Redis.RedisOptions()); err == nil {
 				leaseClient = client
 			} else {
-				logger.Error("cron leader lease: redis client unavailable; crons keep running on every replica (single-replica semantics)", "error", err)
+				logger.Error("cron leader lease: redis client unavailable; "+
+					"crons keep running on every replica (single-replica semantics)", "error", err)
 			}
 		}
 		if leaseClient != nil {
@@ -2294,7 +2284,7 @@ func shutdownServer(res *serverResources) {
 	if res.lmtp != nil {
 		// The LMTP listener owns no session state beyond live conns; closing
 		// releases its security listener slots.
-		res.lmtp.Close()
+		_ = res.lmtp.Close()
 	}
 	if res.pop3 != nil {
 		// POP3 sessions own no long-lived worker state; closing the listeners

@@ -145,13 +145,13 @@ func (j *SendReportJob) Run(_ context.Context, _ *asynq.Client) error {
 		}
 		if j.notify != nil {
 			data := map[string]any{
-				"WindowStart":  start.Format("2006-01-02"),
-				"Sent":         c.Sent,
-				"Failed":       c.Failed,
-				"Bounced":      c.Bounced,
-				"Opened":       c.Opened,
-				"Clicked":      c.Clicked,
-				"TotalEvents":  c.total(),
+				"WindowStart": start.Format("2006-01-02"),
+				"Sent":        c.Sent,
+				"Failed":      c.Failed,
+				"Bounced":     c.Bounced,
+				"Opened":      c.Opened,
+				"Clicked":     c.Clicked,
+				"TotalEvents": c.total(),
 			}
 			if err := j.notify(c.WorkspaceID, "send_report", data); err != nil {
 				// The platform event already carries the numbers; the admin

@@ -350,7 +350,7 @@ func (h *EmailSendHandler) ProcessTask(ctx context.Context, t *asynq.Task) error
 	// outbound MTA executor. Claim/atomicity semantics are identical — the
 	// claim above already flipped queued→processing exactly once (R-26).
 	if dom := h.lookupDeliveryDomain(em, senderAddr); dom != nil && dom.DeliveryMode == models.DeliveryModeDirect {
-		return h.processDirect(ctx, em, senderAddr, dom)
+		return h.processDirect(ctx, em, dom)
 	}
 
 	// Server selection:
@@ -692,10 +692,10 @@ func enhancedStatusFrom(msg string, code int) string {
 		return m[1]
 	}
 	if code >= 500 && code < 600 {
-		return fmt.Sprintf("5.5.0")
+		return "5.5.0"
 	}
 	if code >= 400 && code < 500 {
-		return fmt.Sprintf("4.4.0")
+		return "4.4.0"
 	}
 	return ""
 }
@@ -792,7 +792,7 @@ func (h *EmailSendHandler) lookupDeliveryDomain(em *models.Email, senderAddr str
 // per-domain policy, durable attempt records — and a delivered status only
 // from the MX 2xx. The message is built and DKIM-signed exactly like the
 // relay path builds and signs it.
-func (h *EmailSendHandler) processDirect(ctx context.Context, em *models.Email, senderAddr string, domain *models.Domain) error {
+func (h *EmailSendHandler) processDirect(ctx context.Context, em *models.Email, domain *models.Domain) error {
 	prep, ok := h.prepareOutgoing(ctx, em)
 	if !ok {
 		return nil

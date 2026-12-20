@@ -123,4 +123,3 @@ func TestOutboundReceivedSanitizesHost(t *testing.T) {
 		t.Fatalf("remote host token must be sanitized: %q", h)
 	}
 }
-

@@ -102,15 +102,15 @@ func TestTransportPolicyResolverPrecedenceAndFailClosed(t *testing.T) {
 	// the matching "tighten" at priority 1, and a matching rejector at
 	// priority 2 — the first match must win and the rejector must never
 	// stack.
-	seed(tpPolicyFix(ws, dom, "never-matches", 0,
+	seed(tpPolicyFix("never-matches", 0,
 		models.FilterRules{tpRule(conditions.TransportFieldMailFrom, "equals", "nobody@nowhere.example")}, nil))
-	seed(tpPolicyFix(ws, dom, "tighten", 1,
+	seed(tpPolicyFix("tighten", 1,
 		models.FilterRules{tpRule(conditions.TransportFieldMailFrom, "ends_with", "prio.example")}, func(p *models.TransportPolicy) {
 			p.HourlyBudget = 7
 			p.MsgRatePerMin = 3
 			p.MaxMessageSize = 4096
 		}))
-	seed(tpPolicyFix(ws, dom, "rejector", 2,
+	seed(tpPolicyFix("rejector", 2,
 		models.FilterRules{tpRule(conditions.TransportFieldMailFrom, "ends_with", "prio.example")}, func(p *models.TransportPolicy) {
 			p.Reject = true
 			p.RejectReason = "blocked by precedence test"
@@ -143,7 +143,7 @@ func TestTransportPolicyResolverPrecedenceAndFailClosed(t *testing.T) {
 	// A disabled policy never matches — even at a higher precedence (its
 	// priority 0 would have won over the tighten policy): the resolution must
 	// return the tighten policy, proving the disabled row was excluded.
-	disabled := tpPolicyFix(ws, dom, "disabled", 0,
+	disabled := tpPolicyFix("disabled", 0,
 		models.FilterRules{tpRule(conditions.TransportFieldMailFrom, "equals", "alice@prio.example")}, nil)
 	disabled.Enabled = false
 	seed(disabled)
@@ -156,11 +156,12 @@ func TestTransportPolicyResolverPrecedenceAndFailClosed(t *testing.T) {
 	}
 }
 
-// tpPolicyFix builds a policy row (the test's compact constructor).
-func tpPolicyFix(workspaceID uint, domain, name string, priority int, conditions models.FilterRules, mutate func(*models.TransportPolicy)) models.TransportPolicy {
+// tpPolicyFix builds a policy row (the test's compact constructor). The
+// workspace is always the precedence test's ws 33.
+func tpPolicyFix(name string, priority int, conditions models.FilterRules, mutate func(*models.TransportPolicy)) models.TransportPolicy {
 	p := models.TransportPolicy{
-		WorkspaceID: workspaceID,
-		DomainName:  domain,
+		WorkspaceID: 33,
+		DomainName:  "prio.example",
 		Name:        name,
 		Priority:    priority,
 		Enabled:     true,

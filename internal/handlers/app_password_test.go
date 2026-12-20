@@ -61,7 +61,7 @@ func leCreateAppPassword(t *testing.T, h *leHarness, token, name string) leAppCr
 func TestAppPassword_CreateReturnsPlaintextOnce(t *testing.T) {
 	h := newLEHarness(t, false)
 	h.state.seedUser(lePlainUserID, lePlainUserMail, "user", false, "")
-	token := leToken(t, lePlainUserID, "user")
+	token := leToken(t, lePlainUserID)
 
 	created := leCreateAppPassword(t, h, token, "Thunderbird")
 
@@ -77,7 +77,7 @@ func TestAppPassword_CreateReturnsPlaintextOnce(t *testing.T) {
 
 	// The stored form is a bcrypt digest of the plaintext, never the plaintext.
 	h.state.mu.Lock()
-	var stored []string
+	stored := make([]string, 0, len(h.state.appPws))
 	for _, p := range h.state.appPws {
 		stored = append(stored, p.pwHash)
 	}
@@ -107,7 +107,7 @@ func TestAppPassword_CreateReturnsPlaintextOnce(t *testing.T) {
 func TestAppPassword_ListHasNoCredentialMaterial(t *testing.T) {
 	h := newLEHarness(t, false)
 	h.state.seedUser(lePlainUserID, lePlainUserMail, "user", false, "")
-	token := leToken(t, lePlainUserID, "user")
+	token := leToken(t, lePlainUserID)
 
 	created := leCreateAppPassword(t, h, token, "IMAP client")
 
@@ -139,7 +139,7 @@ func TestAppPassword_ListHasNoCredentialMaterial(t *testing.T) {
 func TestAppPassword_RevokeLifecycle(t *testing.T) {
 	h := newLEHarness(t, false)
 	h.state.seedUser(lePlainUserID, lePlainUserMail, "user", false, "")
-	token := leToken(t, lePlainUserID, "user")
+	token := leToken(t, lePlainUserID)
 
 	created := leCreateAppPassword(t, h, token, "Phone")
 
@@ -178,8 +178,8 @@ func TestAppPassword_CrossUserIsolation(t *testing.T) {
 	h.state.seedUser(lePlainUserID, lePlainUserMail, "user", false, "")
 	h.state.seedUser(leTwoFAUserID, leTwoFAMail, "user", false, "")
 
-	ownerToken := leToken(t, lePlainUserID, "user")
-	attackerToken := leToken(t, leTwoFAUserID, "user")
+	ownerToken := leToken(t, lePlainUserID)
+	attackerToken := leToken(t, leTwoFAUserID)
 
 	created := leCreateAppPassword(t, h, ownerToken, "Mine")
 
@@ -201,7 +201,7 @@ func TestAppPassword_CrossUserIsolation(t *testing.T) {
 func TestAppPassword_CreateRequiresName(t *testing.T) {
 	h := newLEHarness(t, false)
 	h.state.seedUser(lePlainUserID, lePlainUserMail, "user", false, "")
-	token := leToken(t, lePlainUserID, "user")
+	token := leToken(t, lePlainUserID)
 
 	rec := h.do(t, http.MethodPost, "/users/me/app-passwords", token, `{"name":"   "}`)
 	if rec.Code == http.StatusCreated {

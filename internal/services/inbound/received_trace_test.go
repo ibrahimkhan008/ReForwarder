@@ -84,4 +84,3 @@ func mailtracePrepend(t *testing.T, s *session, raw []byte) []byte {
 	t.Helper()
 	return mailtrace.Prepend(raw, s.withReceivedHeader([]string{"user@posta.example"}))
 }
-

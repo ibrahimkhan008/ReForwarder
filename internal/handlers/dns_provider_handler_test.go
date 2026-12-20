@@ -32,8 +32,8 @@ import (
 	"github.com/goposta/posta/internal/middlewares"
 	"github.com/goposta/posta/internal/models"
 	"github.com/goposta/posta/internal/services/crypto"
-	"github.com/goposta/posta/internal/services/domain"
 	"github.com/goposta/posta/internal/services/dnsmanager"
+	"github.com/goposta/posta/internal/services/domain"
 	"github.com/goposta/posta/internal/storage/repositories"
 	"github.com/jkaninda/okapi"
 	"gorm.io/gorm"
@@ -107,10 +107,7 @@ func (m *dnsProvMemStates) UpsertState(st *models.DNSPublicationState) error {
 
 // dnsProvFakeProvider answers provider calls; FailReads makes every read fail
 // with the given typed cause (the mis-scoped-token rejection).
-type dnsProvFakeProvider struct {
-	mu        sync.Mutex
-	published []DNSPlannedRecordRecord
-}
+type dnsProvFakeProvider struct{}
 
 // DNSPlannedRecordRecord aliases the spec type for the harness.
 type DNSPlannedRecordRecord = dnsmanager.DNSRecordSpec

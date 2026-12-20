@@ -232,12 +232,12 @@ func TestVAPIDAuthorizationSignsAndVerifies(t *testing.T) {
 	if len(sig) != 64 {
 		t.Fatalf("ES256 signature must be raw 64 bytes, got %d", len(sig))
 	}
-	x, y := elliptic.Unmarshal(elliptic.P256(), mustB64(pubB64))
-	if x == nil {
+	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), mustB64(pubB64))
+	if err != nil {
 		t.Fatal("public key is not on P-256")
 	}
 	digest := sha256.Sum256([]byte(segments[0] + "." + segments[1]))
-	if !ecdsa.Verify(&ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y}, digest[:],
+	if !ecdsa.Verify(pub, digest[:],
 		new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
 		t.Fatal("VAPID JWT signature does not verify against the public key")
 	}

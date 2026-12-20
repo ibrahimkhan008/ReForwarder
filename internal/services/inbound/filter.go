@@ -56,10 +56,6 @@ type FilterDisposition struct {
 	Malware bool
 }
 
-// filterSpamFloorScore is the score stamped on malware positives so threshold
-// reporting stays coherent (a malware record is above every spam threshold).
-const filterSpamFloorScore = 100.0
-
 // ApplyFilterDisposition moves a durably stored inbound record to the filter's
 // disposition and writes the taxonomy events. deliver is a no-op stamp (the
 // record keeps its status); quarantine and reject flip the status and publish

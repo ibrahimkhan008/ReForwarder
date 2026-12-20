@@ -70,7 +70,7 @@ func (st *session) cmdAuthenticate(cmd *commandTokens) error {
 		return nil
 	}
 	if !st.cleartextAuthAllowed() {
-		st.srv.auditf(AuditCleartextAuthDeny, 0, "", st.remote, map[string]any{"protocol": "imap", "mechanism": mech})
+		st.srv.auditf(AuditCleartextAuthDeny, 0, "", st.remote, map[string]any{"protocol": protoIMAP, "mechanism": mech})
 		st.tagged(cmd.Tag, "NO", "[PRIVACYREQUIRED] STARTTLS required before authentication")
 		return nil
 	}
@@ -187,7 +187,7 @@ func (st *session) cmdSelect(cmd *commandTokens, examine bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	mb, err := st.resolveMailbox(ctx)
+	mb, err := st.resolveMailbox()
 	if err != nil {
 		st.tagged(cmd.Tag, "NO", "No mailbox available for this account")
 		return nil
@@ -271,9 +271,7 @@ func (st *session) cmdCreate(cmd *commandTokens) error {
 		st.tagged(cmd.Tag, "NO", "INBOX exists and cannot be created")
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	mb, err := st.resolveMailbox(ctx)
+	mb, err := st.resolveMailbox()
 	if err != nil {
 		st.tagged(cmd.Tag, "NO", "No mailbox available for this account")
 		return nil
@@ -313,9 +311,7 @@ func (st *session) cmdDelete(cmd *commandTokens) error {
 		st.tagged(cmd.Tag, "BAD", "DELETE requires a mailbox name")
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	mb, err := st.resolveMailbox(ctx)
+	mb, err := st.resolveMailbox()
 	if err != nil {
 		st.tagged(cmd.Tag, "NO", "No mailbox available for this account")
 		return nil
@@ -354,9 +350,7 @@ func (st *session) cmdRename(cmd *commandTokens) error {
 		st.tagged(cmd.Tag, "BAD", "RENAME requires source and destination")
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	mb, err := st.resolveMailbox(ctx)
+	mb, err := st.resolveMailbox()
 	if err != nil {
 		st.tagged(cmd.Tag, "NO", "No mailbox available for this account")
 		return nil
@@ -398,9 +392,7 @@ func (st *session) cmdSubscribe(cmd *commandTokens, subscribe bool) error {
 		st.tagged(cmd.Tag, "BAD", "A mailbox name is required")
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	mb, err := st.resolveMailbox(ctx)
+	mb, err := st.resolveMailbox()
 	if err != nil {
 		st.tagged(cmd.Tag, "NO", "No mailbox available for this account")
 		return nil
@@ -445,9 +437,7 @@ func (st *session) cmdList(cmd *commandTokens) error {
 		st.tagged(cmd.Tag, "BAD", "LIST requires a pattern")
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	mb, err := st.resolveMailbox(ctx)
+	mb, err := st.resolveMailbox()
 	if err != nil {
 		st.tagged(cmd.Tag, "NO", "No mailbox available for this account")
 		return nil
@@ -569,9 +559,7 @@ func (st *session) cmdStatus(cmd *commandTokens) error {
 		st.tagged(cmd.Tag, "BAD", "STATUS requires at least one item")
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	mb, err := st.resolveMailbox(ctx)
+	mb, err := st.resolveMailbox()
 	if err != nil {
 		st.tagged(cmd.Tag, "NO", "No mailbox available for this account")
 		return nil
@@ -592,7 +580,7 @@ func (st *session) cmdStatus(cmd *commandTokens) error {
 		switch it {
 		case "MESSAGES":
 			fmt.Fprintf(&b, "MESSAGES %d ", fst.Messages)
-		case "RECENT":
+		case atomRecent:
 			fmt.Fprintf(&b, "RECENT %d ", fst.Recent)
 		case "UIDNEXT":
 			fmt.Fprintf(&b, "UIDNEXT %d ", f.UIDNext)
@@ -665,7 +653,7 @@ func (st *session) cmdAppend(cmd *commandTokens) error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	mb, err := st.resolveMailbox(ctx)
+	mb, err := st.resolveMailbox()
 	if err != nil {
 		st.tagged(cmd.Tag, "NO", "No mailbox available for this account")
 		return nil
@@ -698,7 +686,7 @@ func (st *session) cmdAppend(cmd *commandTokens) error {
 	st.srv.auditf(AuditAppend, st.user.ID, st.user.Email, st.remote,
 		map[string]any{"folder": f.IMAPPath, "bytes": len(msg), "uid": res.UID})
 	st.tagged(cmd.Tag, "OK", "APPEND completed")
-	st.applyNotifications(false)
+	st.applyNotifications()
 	return nil
 }
 
@@ -806,7 +794,7 @@ func (st *session) cmdStore(cmd *commandTokens, uidMode bool) error {
 		setFlag = parseFlagList(storeFlagAtoms(cmd.Args, i))
 	case "-FLAGS":
 		clearFlag = parseFlagList(storeFlagAtoms(cmd.Args, i))
-	case "FLAGS":
+	case atomFlags:
 		// Replace: the final set is exactly the listed flags (plus the
 		// server-managed \Recent, which survives — RFC 9051 §2.3.2). The
 		// mailstore computes (flags | Set) &^ Clear, so Clear must spare
@@ -969,7 +957,7 @@ func (st *session) cmdCopyMove(cmd *commandTokens, uidMode, move bool) error {
 		st.tagged(cmd.Tag, "NO", "Command failed: view refresh")
 		return nil
 	}
-	mb, err := st.resolveMailbox(ctx)
+	mb, err := st.resolveMailbox()
 	if err != nil {
 		st.tagged(cmd.Tag, "NO", "No mailbox available for this account")
 		return nil
@@ -988,9 +976,9 @@ func (st *session) cmdCopyMove(cmd *commandTokens, uidMode, move bool) error {
 		st.tagged(cmd.Tag, "NO", "No matching messages")
 		return nil
 	}
-	verb := "COPY"
+	verb := atomCopy
 	if move {
-		verb = "MOVE"
+		verb = atomMove
 	}
 	for _, t := range targets {
 		if move {
@@ -1014,7 +1002,7 @@ func (st *session) cmdCopyMove(cmd *commandTokens, uidMode, move bool) error {
 	if move {
 		// The source expunges are announced through the pending change
 		// events (RFC 9051 §6.4.9: MOVE MUST send EXPUNGE responses).
-		st.applyNotifications(false)
+		st.applyNotifications()
 	}
 	st.tagged(cmd.Tag, "OK", verb+" completed")
 	return nil

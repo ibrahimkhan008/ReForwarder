@@ -38,8 +38,8 @@ import (
 	"github.com/goposta/posta/internal/config"
 	"github.com/goposta/posta/internal/middlewares"
 	"github.com/goposta/posta/internal/services/auth"
-	"github.com/goposta/posta/internal/services/settings"
 	"github.com/goposta/posta/internal/services/session"
+	"github.com/goposta/posta/internal/services/settings"
 	"github.com/goposta/posta/internal/storage/repositories"
 	"github.com/jkaninda/okapi"
 	"github.com/pquerna/otp/totp"
@@ -79,23 +79,23 @@ var leUserColumns = []string{
 }
 
 type leRefreshRow struct {
-	id         int64
-	userID     int64
-	familyID   int64
-	tokenHash  string
-	rotatedAt  *time.Time
-	revoked    bool
-	revokedAt  *time.Time
-	expiresAt  time.Time
+	id          int64
+	userID      int64
+	familyID    int64
+	tokenHash   string
+	rotatedAt   *time.Time
+	revoked     bool
+	revokedAt   *time.Time
+	expiresAt   time.Time
 	rotatedFrom int64
 }
 
 type leAppRow struct {
-	id       int64
-	userID   int64
-	name     string
-	pwHash   string
-	revoked  bool
+	id      int64
+	userID  int64
+	name    string
+	pwHash  string
+	revoked bool
 }
 
 type leState struct {
@@ -192,9 +192,9 @@ func (leDrv) Open(string) (driver.Conn, error) { return nil, errors.New("use sql
 
 type leConn struct{ s *leState }
 
-func (c *leConn) Prepare(string) (driver.Stmt, error)     { return nil, errors.New("no prepare") }
-func (c *leConn) Close() error                            { return nil }
-func (c *leConn) Begin() (driver.Tx, error)               { return leTx{}, nil }
+func (c *leConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("no prepare") }
+func (c *leConn) Close() error                        { return nil }
+func (c *leConn) Begin() (driver.Tx, error)           { return leTx{}, nil }
 
 type leTx struct{}
 
@@ -579,7 +579,7 @@ func (c *leConn) updateUsers(lower string, args []driver.NamedValue) (driver.Res
 	if row == nil {
 		return leResult{rows: 0}, nil
 	}
-	setClause := lower[setStart+len(" set "):whereStart]
+	setClause := lower[setStart+len(" set ") : whereStart]
 	for _, pair := range strings.Split(setClause, ",") {
 		eq := strings.Index(pair, "=")
 		if eq < 0 {
@@ -607,7 +607,7 @@ func (c *leConn) updateRefreshes(lower string, args []driver.NamedValue) (driver
 	if setStart < 0 || whereStart < 0 {
 		return nil, fmt.Errorf("leState: refresh update without set/where: %s", lower)
 	}
-	setClause := lower[setStart+len(" set "):whereStart]
+	setClause := lower[setStart+len(" set ") : whereStart]
 	conds, nulls := leConditions(lower[whereStart+len(" where "):])
 	if leDebug {
 		fmt.Printf("DEBUG updateRefreshes: query=%q set=%q conds=%v nulls=%v\n", lower, setClause, conds, nulls)
@@ -684,7 +684,7 @@ func (c *leConn) updateAppPasswords(lower string, args []driver.NamedValue) (dri
 	if setStart < 0 || whereStart < 0 {
 		return nil, fmt.Errorf("leState: app-password update without set/where: %s", lower)
 	}
-	setClause := lower[setStart+len(" set "):whereStart]
+	setClause := lower[setStart+len(" set ") : whereStart]
 	conds, nulls := leConditions(lower[whereStart+len(" where "):])
 
 	if setClauseContains(setClause, "last_used_at") {
@@ -794,12 +794,12 @@ func (h *leHarness) login(t *testing.T, email, code string) *httptest.ResponseRe
 	return h.do(t, http.MethodPost, "/auth/login", "", body)
 }
 
-func leToken(t *testing.T, userID int64, role string) string {
+func leToken(t *testing.T, userID int64) string {
 	t.Helper()
 	tok, err := okapi.GenerateJwtToken([]byte(leTestSecret), map[string]any{
 		"sub":   userID,
 		"email": "x@example.com",
-		"role":  role,
+		"role":  "user",
 		"aud":   "posta",
 		"jti":   fmt.Sprintf("jti-le-%d", userID),
 	}, time.Hour)
@@ -813,7 +813,7 @@ func leToken(t *testing.T, userID int64, role string) string {
 func decodeAuth(t *testing.T, rec *httptest.ResponseRecorder) AuthResponse {
 	t.Helper()
 	var env struct {
-		Success bool       `json:"success"`
+		Success bool         `json:"success"`
 		Data    AuthResponse `json:"data"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
@@ -843,61 +843,61 @@ func TestLogin_TwoFactorRequired_Matrix(t *testing.T) {
 	}
 
 	cases := []struct {
-		name string
-		policyOn bool
-		seedEmail string
-		seedID  int64
-		seedRole string
-		seed2FA bool
-		code    string
-		wantStatus     int
-		wantMarker     bool // two_factor_enrollment_required
+		name            string
+		policyOn        bool
+		seedEmail       string
+		seedID          int64
+		seedRole        string
+		seed2FA         bool
+		code            string
+		wantStatus      int
+		wantMarker      bool // two_factor_enrollment_required
 		wantRequires2FA bool
 	}{
 		{
-			name: "policy off, plain user: normal login, no marker",
+			name:      "policy off, plain user: normal login, no marker",
 			seedEmail: lePlainUserMail, seedID: lePlainUserID, seedRole: "user",
 			wantStatus: http.StatusOK,
 		},
 		{
-			name: "policy on, plain user: login completes with enrollment marker",
-			policyOn: true,
+			name:      "policy on, plain user: login completes with enrollment marker",
+			policyOn:  true,
 			seedEmail: lePlainUserMail, seedID: lePlainUserID, seedRole: "user",
 			wantStatus: http.StatusOK, wantMarker: true,
 		},
 		{
-			name: "policy on, admin without 2FA: no exemption, marker present",
-			policyOn: true,
+			name:      "policy on, admin without 2FA: no exemption, marker present",
+			policyOn:  true,
 			seedEmail: leAdminMail, seedID: leAdminID, seedRole: "admin",
 			wantStatus: http.StatusOK, wantMarker: true,
 		},
 		{
-			name: "policy off, admin without 2FA: normal login",
+			name:      "policy off, admin without 2FA: normal login",
 			seedEmail: leAdminMail, seedID: leAdminID, seedRole: "admin",
 			wantStatus: http.StatusOK,
 		},
 		{
-			name: "policy on, 2fa user without code: unchanged requires_2fa 401",
-			policyOn: true,
+			name:      "policy on, 2fa user without code: unchanged requires_2fa 401",
+			policyOn:  true,
 			seedEmail: leTwoFAMail, seedID: leTwoFAUserID, seedRole: "user", seed2FA: true,
 			wantStatus: http.StatusUnauthorized, wantRequires2FA: true,
 		},
 		{
-			name: "policy off, 2fa user without code: unchanged requires_2fa 401",
+			name:      "policy off, 2fa user without code: unchanged requires_2fa 401",
 			seedEmail: leTwoFAMail, seedID: leTwoFAUserID, seedRole: "user", seed2FA: true,
 			wantStatus: http.StatusUnauthorized, wantRequires2FA: true,
 		},
 		{
-			name: "policy on, 2fa user with valid code: normal login, no marker",
-			policyOn: true,
+			name:      "policy on, 2fa user with valid code: normal login, no marker",
+			policyOn:  true,
 			seedEmail: leTwoFAMail, seedID: leTwoFAUserID, seedRole: "user", seed2FA: true,
-			code: "current",
+			code:       "current",
 			wantStatus: http.StatusOK,
 		},
 		{
-			name: "policy off, 2fa user with valid code: normal login, no marker",
+			name:      "policy off, 2fa user with valid code: normal login, no marker",
 			seedEmail: leTwoFAMail, seedID: leTwoFAUserID, seedRole: "user", seed2FA: true,
-			code: "current",
+			code:       "current",
 			wantStatus: http.StatusOK,
 		},
 	}
@@ -944,7 +944,7 @@ func TestLogin_EnrollmentMarkerInProfile(t *testing.T) {
 	h.state.seedUser(lePlainUserID, lePlainUserMail, "user", false, "")
 	h.setSetting("two_factor_required", "true")
 
-	rec := h.do(t, http.MethodGet, "/users/me/whoami-test", leToken(t, lePlainUserID, "user"), "")
+	rec := h.do(t, http.MethodGet, "/users/me/whoami-test", leToken(t, lePlainUserID), "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("Me status = %d (body %s)", rec.Code, rec.Body.String())
 	}
@@ -1088,7 +1088,7 @@ func TestRefresh_LogoutRevokes(t *testing.T) {
 	authed := o.Group("/users/me-logout", logoutAuth.Middleware)
 	authed.Post("/logout", okapi.H(sh.Logout))
 
-	rec = h.do(t, http.MethodPost, "/users/me-logout/logout", leToken(t, lePlainUserID, "user"),
+	rec = h.do(t, http.MethodPost, "/users/me-logout/logout", leToken(t, lePlainUserID),
 		fmt.Sprintf(`{"refresh_token":%q}`, first.RefreshToken))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("logout status = %d (body %s)", rec.Code, rec.Body.String())

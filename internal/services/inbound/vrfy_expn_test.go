@@ -97,15 +97,15 @@ func (c *rawSMTPClient) readMultiline(code string) []string {
 	}
 }
 
-// ehlo completes the greeting handshake and returns the capability lines.
-func (c *rawSMTPClient) ehlo() []string {
+// ehlo completes the greeting handshake (the capability lines are asserted
+// but not returned).
+func (c *rawSMTPClient) ehlo() {
 	c.t.Helper()
 	c.write("EHLO client.example.org")
 	lines := c.readMultiline("250")
 	if !strings.HasPrefix(lines[len(lines)-1], "250 ") {
 		c.t.Fatalf("EHLO failed: %v", lines)
 	}
-	return lines
 }
 
 // cmd sends one command and reads its single-line reply.
@@ -117,7 +117,7 @@ func (c *rawSMTPClient) cmd(line string) string {
 
 // expectCode fails the test unless the reply carries the exact status code
 // and enhanced code.
-func expectCode(t *testing.T, reply, code, enhanced string) string {
+func expectCode(t *testing.T, reply, code, enhanced string) {
 	t.Helper()
 	if !strings.HasPrefix(reply, code+" ") {
 		t.Fatalf("reply = %q, want %s", reply, code)
@@ -125,7 +125,6 @@ func expectCode(t *testing.T, reply, code, enhanced string) string {
 	if !strings.HasPrefix(reply, code+" "+enhanced+" ") {
 		t.Fatalf("reply = %q, want enhanced code %s %s", reply, code, enhanced)
 	}
-	return reply
 }
 
 // vrfyExpnAddr starts the production receiver (the memory-guard harness's

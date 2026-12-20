@@ -156,9 +156,9 @@ func (h *InboundForwardTargetHandler) confirmBaseURL(c *okapi.Context) string {
 	if h.base != "" {
 		return h.base
 	}
-	scheme := "https"
+	scheme := schemeHTTPS
 	if c.Request().TLS == nil {
-		scheme = "http"
+		scheme = schemeHTTP
 	}
 	return scheme + "://" + c.Request().Host
 }

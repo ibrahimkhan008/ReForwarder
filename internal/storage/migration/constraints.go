@@ -33,7 +33,7 @@ func runConstraints(db *gorm.DB) {
 	// the perf indexes/partial uniques are Postgres optimizations, not
 	// correctness requirements. Nothing in this pass ships tenant/schema
 	// behavior; the production (Postgres) path is untouched.
-	if db.Dialector.Name() == "sqlite" {
+	if db.Name() == "sqlite" {
 		return
 	}
 	// Add FK constraints

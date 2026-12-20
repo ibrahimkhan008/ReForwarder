@@ -74,7 +74,7 @@ func newOatState() *oatState {
 	return &oatState{seq: 300, providers: map[int64]map[string]driver.Value{}, sso: map[int64]map[string]driver.Value{}}
 }
 
-func (s *oatState) seedProvider(id int64, slug, ptype string, enabled, hidden bool, wsID any, domains string) {
+func (s *oatState) seedProvider(id int64, slug, ptype string, hidden bool, domains string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	row := make(map[string]driver.Value, len(oatProviderColumns))
@@ -85,17 +85,13 @@ func (s *oatState) seedProvider(id int64, slug, ptype string, enabled, hidden bo
 	row["client_id"] = "client-" + slug
 	row["client_secret"] = "secret-" + slug
 	row["scopes"] = "openid email profile"
-	row["enabled"] = enabled
+	row["enabled"] = true
 	row["hidden"] = hidden
 	row["auto_register"] = true
 	row["allowed_domains"] = domains
 	row["created_at"] = time.Now().UTC()
 	row["updated_at"] = time.Now().UTC()
-	if wsID == nil {
-		row["workspace_id"] = nil
-	} else {
-		row["workspace_id"] = wsID
-	}
+	row["workspace_id"] = nil
 	s.providers[id] = row
 }
 
@@ -239,7 +235,7 @@ func (c *oatConn) selectProviders(lower string, args []driver.NamedValue) (drive
 		}
 	}
 
-	conds, _ := oatConditions(oatWhere(lower))
+	conds := oatConditions(oatWhere(lower))
 	var rows [][]driver.Value
 	for _, row := range s.providers {
 		matched := true
@@ -277,7 +273,7 @@ func (c *oatConn) selectProviders(lower string, args []driver.NamedValue) (drive
 
 func (c *oatConn) selectSSO(lower string, args []driver.NamedValue) (driver.Rows, error) {
 	s := c.s
-	conds, _ := oatConditions(oatWhere(lower))
+	conds := oatConditions(oatWhere(lower))
 	wsOrd, ok := conds["workspace_id"]
 	if !ok {
 		return &oatRows{cols: oatSSOColumns}, nil
@@ -292,7 +288,6 @@ func (c *oatConn) selectSSO(lower string, args []driver.NamedValue) (driver.Rows
 	}
 	return &oatRows{cols: oatSSOColumns, rows: rows}, nil
 }
-
 
 // insertProvider stores a new provider row; the fake enforces the slug unique
 // index so the handler's conflict path is reachable.
@@ -337,13 +332,13 @@ func (c *oatConn) ExecContext(_ context.Context, query string, args []driver.Nam
 	case strings.Contains(lower, `update "o_auth_providers"`):
 		setStart := strings.Index(lower, " set ")
 		whereStart := strings.Index(lower, " where ")
-		conds, _ := oatConditions(lower[whereStart+len(" where "):])
+		conds := oatConditions(lower[whereStart+len(" where "):])
 		id := oatInt64(oatArg(args, conds["id"]))
 		row, ok := s.providers[id]
 		if !ok {
 			return oatResult{rows: 0}, nil
 		}
-		setClause := lower[setStart+len(" set "):whereStart]
+		setClause := lower[setStart+len(" set ") : whereStart]
 		for _, pair := range strings.Split(setClause, ",") {
 			eq := strings.Index(pair, "=")
 			if eq < 0 {
@@ -359,11 +354,11 @@ func (c *oatConn) ExecContext(_ context.Context, query string, args []driver.Nam
 	case strings.Contains(lower, `update "workspace_sso_configs"`):
 		setStart := strings.Index(lower, " set ")
 		whereStart := strings.Index(lower, " where ")
-		conds, _ := oatConditions(lower[whereStart+len(" where "):])
+		conds := oatConditions(lower[whereStart+len(" where "):])
 		id := oatInt64(oatArg(args, conds["id"]))
 		for wsID, row := range s.sso {
 			if fmt.Sprint(row["id"]) == fmt.Sprint(id) {
-				setClause := lower[setStart+len(" set "):whereStart]
+				setClause := lower[setStart+len(" set ") : whereStart]
 				for _, pair := range strings.Split(setClause, ",") {
 					eq := strings.Index(pair, "=")
 					if eq < 0 {
@@ -381,7 +376,7 @@ func (c *oatConn) ExecContext(_ context.Context, query string, args []driver.Nam
 		return oatResult{rows: 0}, nil
 
 	case strings.Contains(lower, `delete from "o_auth_providers"`):
-		conds, _ := oatConditions(oatWhere(lower))
+		conds := oatConditions(oatWhere(lower))
 		id := oatInt64(oatArg(args, conds["id"]))
 		if _, ok := s.providers[id]; ok {
 			delete(s.providers, id)
@@ -390,7 +385,7 @@ func (c *oatConn) ExecContext(_ context.Context, query string, args []driver.Nam
 		return oatResult{rows: 0}, nil
 
 	case strings.Contains(lower, `delete from "workspace_sso_configs"`):
-		conds, _ := oatConditions(oatWhere(lower))
+		conds := oatConditions(oatWhere(lower))
 		wsID := oatInt64(oatArg(args, conds["workspace_id"]))
 		if _, ok := s.sso[wsID]; ok {
 			delete(s.sso, wsID)
@@ -458,9 +453,8 @@ func oatWhere(query string) string {
 	return where
 }
 
-func oatConditions(where string) (map[string]int, map[string]bool) {
+func oatConditions(where string) map[string]int {
 	conds := map[string]int{}
-	nulls := map[string]bool{}
 	where = strings.NewReplacer("(", " ", ")", " ").Replace(where)
 	for _, part := range strings.Split(where, " and ") {
 		part = strings.TrimSpace(part)
@@ -468,7 +462,6 @@ func oatConditions(where string) (map[string]int, map[string]bool) {
 			continue
 		}
 		if strings.HasSuffix(part, " is null") {
-			nulls[oatColumnOf(strings.TrimSuffix(part, " is null"))] = true
 			continue
 		}
 		eq := strings.Index(part, " = ")
@@ -482,7 +475,7 @@ func oatConditions(where string) (map[string]int, map[string]bool) {
 			conds[oatColumnOf(part[:eq])] = oatOrdinal(rhs)
 		}
 	}
-	return conds, nulls
+	return conds
 }
 
 // oatInsertColumns maps an INSERT's bound values to its columns.
@@ -631,8 +624,8 @@ func TestOAuthAdmin_CreateProviderRejectsUnknownType(t *testing.T) {
 
 func TestOAuthAdmin_UpdateProvider(t *testing.T) {
 	h := newOATHarness(t)
-	h.state.seedProvider(21, "corp", "oidc", true, false, nil, "")
-	h.state.seedProvider(22, "other", "google", true, false, nil, "")
+	h.state.seedProvider(21, "corp", "oidc", false, "")
+	h.state.seedProvider(22, "other", "google", false, "")
 
 	// Rename + disable; fields left empty in the body stay untouched.
 	rec := h.do(t, http.MethodPut, "/auth/oauth/providers/21",
@@ -662,7 +655,7 @@ func TestOAuthAdmin_UpdateProvider(t *testing.T) {
 
 func TestOAuthAdmin_DeleteProvider(t *testing.T) {
 	h := newOATHarness(t)
-	h.state.seedProvider(31, "gone", "google", true, false, nil, "")
+	h.state.seedProvider(31, "gone", "google", false, "")
 
 	rec := h.do(t, http.MethodDelete, "/auth/oauth/providers/31", "", "")
 	if rec.Code != http.StatusNoContent {
@@ -685,8 +678,8 @@ func TestOAuthAdmin_DeleteProvider(t *testing.T) {
 
 func TestOAuthAdmin_ListProviders(t *testing.T) {
 	h := newOATHarness(t)
-	h.state.seedProvider(41, "one", "google", true, false, nil, "")
-	h.state.seedProvider(42, "two", "oidc", true, false, nil, "")
+	h.state.seedProvider(41, "one", "google", false, "")
+	h.state.seedProvider(42, "two", "oidc", false, "")
 
 	rec := h.do(t, http.MethodGet, "/auth/oauth/providers", "", "")
 	if rec.Code != http.StatusOK {
@@ -708,8 +701,8 @@ func TestOAuthAdmin_ListProviders(t *testing.T) {
 
 func TestOAuthPublic_ListProvidersLogin(t *testing.T) {
 	h := newOATHarness(t)
-	h.state.seedProvider(51, "google", "google", true, false, nil, "")
-	h.state.seedProvider(52, "hidden-sso", "oidc", true, true, nil, "")
+	h.state.seedProvider(51, "google", "google", false, "")
+	h.state.seedProvider(52, "hidden-sso", "oidc", true, "")
 
 	rec := h.do(t, http.MethodGet, "/auth/oauth/login-providers", "", "")
 	if rec.Code != http.StatusOK {
@@ -728,7 +721,7 @@ func TestOAuthPublic_ListProvidersLogin(t *testing.T) {
 
 func TestOAuthPublic_DiscoverSSO(t *testing.T) {
 	h := newOATHarness(t)
-	h.state.seedProvider(61, "corp", "oidc", true, true, nil, "acme.com, corp.example")
+	h.state.seedProvider(61, "corp", "oidc", true, "acme.com, corp.example")
 
 	// A matching domain resolves to its provider slug.
 	rec := h.do(t, http.MethodPost, "/auth/oauth/discover", `{"email":"someone@ACME.com"}`, "")
@@ -766,7 +759,7 @@ func TestOAuthPublic_DiscoverSSO(t *testing.T) {
 
 func TestOAuthWorkspace_SSOBindingIsolation(t *testing.T) {
 	h := newOATHarness(t)
-	h.state.seedProvider(71, "corp", "oidc", true, true, nil, "")
+	h.state.seedProvider(71, "corp", "oidc", true, "")
 
 	// Workspace 1 binds the provider.
 	rec := h.do(t, http.MethodPut, "/workspaces/current/sso",

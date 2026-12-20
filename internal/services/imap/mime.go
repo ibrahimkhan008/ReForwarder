@@ -195,7 +195,7 @@ func (e envelopeText) render() string {
 // renderAddrList renders "(addr addr)" or NIL.
 func renderAddrList(addrs []mail.Address) string {
 	if len(addrs) == 0 {
-		return "NIL"
+		return atomNIL
 	}
 	var b strings.Builder
 	b.WriteByte('(')
@@ -216,7 +216,7 @@ func renderAddrList(addrs []mail.Address) string {
 // nilString renders "" as the IMAP NIL atom (quoted strings get escaped).
 func nilString(s string) string {
 	if s == "" {
-		return "NIL"
+		return atomNIL
 	}
 	return quoteString(s)
 }
@@ -227,7 +227,7 @@ func nilString(s string) string {
 // not a fake one).
 func renderBodyStructure(p *mailstore.MimePart, extensible bool) string {
 	if p == nil {
-		return "NIL"
+		return atomNIL
 	}
 	var b strings.Builder
 	renderPart(&b, p, extensible)
@@ -286,7 +286,7 @@ func renderPart(b *strings.Builder, p *mailstore.MimePart, extensible bool) {
 // renderParams renders ("KEY" "value" …) or NIL.
 func renderParams(params map[string]string) string {
 	if len(params) == 0 {
-		return "NIL"
+		return atomNIL
 	}
 	var b strings.Builder
 	b.WriteByte('(')
@@ -305,7 +305,7 @@ func renderParams(params map[string]string) string {
 		b.WriteString(quoteString(v))
 	}
 	if first {
-		return "NIL"
+		return atomNIL
 	}
 	b.WriteByte(')')
 	return b.String()
@@ -314,7 +314,7 @@ func renderParams(params map[string]string) string {
 // renderDisposition renders ("ATTACHMENT" ("FILENAME" "x")) / ("INLINE" NIL) / NIL.
 func renderDisposition(disposition, filename string) string {
 	if disposition == "" && filename == "" {
-		return "NIL"
+		return atomNIL
 	}
 	if disposition == "" {
 		disposition = "inline"
@@ -324,7 +324,7 @@ func renderDisposition(disposition, filename string) string {
 	b.WriteString(quoteString(strings.ToUpper(disposition)))
 	b.WriteByte(' ')
 	if filename == "" {
-		b.WriteString("NIL")
+		b.WriteString(atomNIL)
 	} else {
 		b.WriteString(`("FILENAME" ` + quoteString(filename) + `)`)
 	}

@@ -281,8 +281,8 @@ type submissionSession struct {
 	// NewSession — the SF-16 precedent).
 	senderDomain string
 	heloName     string
-	from       string
-	to         []string
+	from         string
+	to           []string
 	// deliverBy is the strictest (shortest) DELIVERBY by-time carried by this
 	// transaction's RCPT TO parameters (SF-09): the deadline is enforced
 	// per-message, so multiple recipients with different by-times resolve to

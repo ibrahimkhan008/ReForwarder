@@ -42,7 +42,7 @@ func (r *Router) ipPoolRoutes() []okapi.RouteDefinition {
 	return []okapi.RouteDefinition{
 		{
 			Method:      http.MethodGet,
-			Path:        "/ip-pools",
+			Path:        pathIPPools,
 			Handler:     okapi.H(r.h.ipPool.ListPools),
 			Group:       opsGroup,
 			Summary:     "List IP pools",
@@ -51,7 +51,7 @@ func (r *Router) ipPoolRoutes() []okapi.RouteDefinition {
 		},
 		{
 			Method:      http.MethodPost,
-			Path:        "/ip-pools",
+			Path:        pathIPPools,
 			Handler:     okapi.H(r.h.ipPool.CreatePool),
 			Group:       opsGroup,
 			Summary:     "Create an IP pool",
@@ -162,7 +162,7 @@ func (r *Router) adminIPPoolRoutes() []okapi.RouteDefinition {
 	return []okapi.RouteDefinition{
 		{
 			Method:      http.MethodGet,
-			Path:        "/ip-pools",
+			Path:        pathIPPools,
 			Handler:     okapi.H(r.h.ipPool.AdminListPools),
 			Group:       adminGroup,
 			Summary:     "List all IP pools",
@@ -171,7 +171,7 @@ func (r *Router) adminIPPoolRoutes() []okapi.RouteDefinition {
 		},
 		{
 			Method:      http.MethodPost,
-			Path:        "/ip-pools",
+			Path:        pathIPPools,
 			Handler:     okapi.H(r.h.ipPool.AdminCreatePool),
 			Group:       adminGroup,
 			Summary:     "Create an IP pool",

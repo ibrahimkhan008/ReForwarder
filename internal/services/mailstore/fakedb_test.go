@@ -155,7 +155,7 @@ type msPredicate struct {
 //	col ilike $n        (OB-4 W1 IMAP SEARCH header-substring fast path)
 //	(flags & $n) = 0 | (flags & $n) > 0
 //	id in ($1,$2,...)
-func parseWhere(s *msState, table, where string, args []driver.NamedValue) ([]msPredicate, error) {
+func parseWhere(where string, args []driver.NamedValue) ([]msPredicate, error) {
 	var preds []msPredicate
 	for _, part := range splitAnd(where) {
 		part = strings.TrimSpace(part)
@@ -484,15 +484,15 @@ func (c *msConn) QueryContext(_ context.Context, query string, args []driver.Nam
 	case strings.Contains(lower, "count(*)"):
 		return c.queryCount(lower, args)
 	case strings.Contains(lower, "from workspaces"):
-		return c.querySelect("workspaces", lower, args)
+		return c.querySelect(lower, args)
 	case strings.Contains(lower, "from mail_folders"):
-		return c.querySelect("mail_folders", lower, args)
+		return c.querySelect(lower, args)
 	case strings.Contains(lower, "from mail_messages"):
-		return c.querySelect("mail_messages", lower, args)
+		return c.querySelect(lower, args)
 	case strings.Contains(lower, "from mailboxes"):
-		return c.querySelect("mailboxes", lower, args)
+		return c.querySelect(lower, args)
 	case strings.Contains(lower, "from mail_blob_refs"):
-		return c.querySelect("mail_blob_refs", lower, args)
+		return c.querySelect(lower, args)
 	}
 	return nil, fmt.Errorf("fake: cannot route query: %s", query)
 }
@@ -737,7 +737,7 @@ func (c *msConn) match(table, where string, args []driver.NamedValue) ([][]drive
 	if where == "" {
 		return append([][]driver.Value(nil), c.s.tables[table].rows...), nil
 	}
-	preds, err := parseWhere(c.s, table, where, args)
+	preds, err := parseWhere(where, args)
 	if err != nil {
 		return nil, err
 	}
@@ -758,7 +758,7 @@ func (c *msConn) match(table, where string, args []driver.NamedValue) ([][]drive
 }
 
 // querySelect handles SELECT */columns FROM t [WHERE ...] [ORDER BY c] [LIMIT n [OFFSET m]].
-func (c *msConn) querySelect(table, lower string, args []driver.NamedValue) (driver.Rows, error) {
+func (c *msConn) querySelect(lower string, args []driver.NamedValue) (driver.Rows, error) {
 	table, where, err := c.parseSelectTail(lower)
 	if err != nil {
 		return nil, err
@@ -820,7 +820,7 @@ func (c *msConn) querySelect(table, lower string, args []driver.NamedValue) (dri
 	}
 	if i := strings.Index(lower, " limit "); i >= 0 {
 		tok := strings.Fields(lower[i+len(" limit "):])[0]
-		limit := -1
+		var limit int
 		if strings.HasPrefix(tok, "$") {
 			n, err := strconv.Atoi(tok[1:])
 			if err != nil {
@@ -1110,7 +1110,7 @@ func (c *msConn) execUpdate(lower string, args []driver.NamedValue) (driver.Resu
 			val driver.Value
 		}{idx, msArg(args, bindNum(rhs))})
 	}
-	preds, err := parseWhere(s, table, strings.TrimSpace(lower[whereStart+len(" where "):]), args)
+	preds, err := parseWhere(strings.TrimSpace(lower[whereStart+len(" where "):]), args)
 	if err != nil {
 		return nil, err
 	}
@@ -1138,7 +1138,7 @@ func (c *msConn) execUpdate(lower string, args []driver.NamedValue) (driver.Resu
 func (c *msConn) execDelete(lower string, args []driver.NamedValue) (driver.Result, error) {
 	s := c.s
 	table := stripQual(strings.TrimSpace(lower[len("delete from "):strings.Index(lower, " where ")]))
-	preds, err := parseWhere(s, table, strings.TrimSpace(lower[strings.Index(lower, " where ")+len(" where "):]), args)
+	preds, err := parseWhere(strings.TrimSpace(lower[strings.Index(lower, " where ")+len(" where "):]), args)
 	if err != nil {
 		return nil, err
 	}

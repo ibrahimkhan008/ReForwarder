@@ -49,14 +49,14 @@ func wsPtrOf(wsID uint) *uint { return &wsID }
 
 // newAGFixture seeds the md fixture and rewires the deliver seam with the
 // SF-65 alias/group resolver (the production wiring in cmd/posta/server.go).
-func newAGFixture(t *testing.T, autoProvision bool) *agFixture {
+func newAGFixture(t *testing.T) *agFixture {
 	t.Helper()
 	tx := mdDB(t)
-	base := mdNewFixture(t, tx, autoProvision)
+	base := mdNewFixture(t, tx, true)
 	aliases := repositories.NewMailAliasRepository(base.tx)
 	groups := repositories.NewMailGroupRepository(base.tx)
 	delivery := NewMailboxDelivery(base.msSvc, repositories.NewDomainRepository(base.tx), MailboxDeliveryConfig{
-		AutoProvision: autoProvision,
+		AutoProvision: true,
 	})
 	delivery.SetAliasGroups(repositories.NewMailAliasGroupResolver(base.tx))
 	base.svc.SetMailboxDeliverer(delivery)
@@ -100,7 +100,7 @@ func (f *agFixture) agInboxCount(t *testing.T, mb *models.Mailbox) int {
 // mailbox: exactly one copy, no mailbox auto-provisioned under the alias
 // address, and the alias address does not resolve as a direct mailbox.
 func TestPGAliasDelivery(t *testing.T) {
-	f := newAGFixture(t, true)
+	f := newAGFixture(t)
 
 	target := f.agMailbox(t, "ada@"+f.domName)
 
@@ -132,7 +132,7 @@ func TestPGAliasDelivery(t *testing.T) {
 // (group membership + direct address + alias) still receives exactly one
 // copy per message.
 func TestPGGroupFanOutIdempotent(t *testing.T) {
-	f := newAGFixture(t, true)
+	f := newAGFixture(t)
 
 	mbA := f.agMailbox(t, "ada@"+f.domName)
 	mbB := f.agMailbox(t, "bob@"+f.domName)
@@ -191,7 +191,7 @@ func TestPGGroupFanOutIdempotent(t *testing.T) {
 // exactly one copy while the two anchors receive nothing. The nested
 // (acyclic) hop DOES expand: Y receives through G2.
 func TestPGAliasGroupLoopProtection(t *testing.T) {
-	f := newAGFixture(t, true)
+	f := newAGFixture(t)
 
 	mbX := f.agMailbox(t, "x@"+f.domName)
 	mbY := f.agMailbox(t, "y@"+f.domName)
@@ -252,7 +252,7 @@ func TestPGAliasGroupLoopProtection(t *testing.T) {
 // applies, provisioning under the record owner, and the foreign mapping is
 // untouched.
 func TestPGAliasGroupIsolation(t *testing.T) {
-	f := newAGFixture(t, true)
+	f := newAGFixture(t)
 
 	// A second tenant with its own workspace (suffix-differentiated for the
 	// shared test database, the fixture's own pattern).

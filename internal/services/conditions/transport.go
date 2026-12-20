@@ -75,11 +75,11 @@ func EvaluateTransportRules(rules []models.FilterRule, facts map[string]string) 
 // numerics are errors (fail-closed).
 func transportRuleMatch(field, fact, operator string, value any) (bool, error) {
 	switch operator {
-	case "equals":
+	case opEquals:
 		return strings.EqualFold(fact, CoerceString(value)), nil
-	case "not_equals":
+	case opNotEquals:
 		return !strings.EqualFold(fact, CoerceString(value)), nil
-	case "contains":
+	case opContains:
 		return strings.Contains(strings.ToLower(fact), strings.ToLower(CoerceString(value))), nil
 	case "starts_with":
 		return strings.HasPrefix(strings.ToLower(fact), strings.ToLower(CoerceString(value))), nil

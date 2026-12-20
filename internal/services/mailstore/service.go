@@ -107,20 +107,20 @@ func (s *Service) resolveFolder(tx *gorm.DB, folderID, userID, workspaceID uint)
 	return &f, mb, nil
 }
 
-// resolveMessage loads the message and its folder/mailbox for userID.
-func (s *Service) resolveMessage(tx *gorm.DB, messageID, userID, workspaceID uint) (*models.MailMessage, *models.MailFolder, *models.Mailbox, error) {
+// resolveMessage loads the message and its mailbox for userID.
+func (s *Service) resolveMessage(tx *gorm.DB, messageID, userID, workspaceID uint) (*models.MailMessage, *models.Mailbox, error) {
 	var m models.MailMessage
 	if err := tx.First(&m, messageID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, nil, nil, ErrMessageNotFound
+			return nil, nil, ErrMessageNotFound
 		}
-		return nil, nil, nil, fmt.Errorf("load message %d: %w", messageID, err)
+		return nil, nil, fmt.Errorf("load message %d: %w", messageID, err)
 	}
-	f, mb, err := s.resolveFolder(tx, m.FolderID, userID, workspaceID)
+	_, mb, err := s.resolveFolder(tx, m.FolderID, userID, workspaceID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
-	return &m, f, mb, nil
+	return &m, mb, nil
 }
 
 // BlobObjectKey derives the blob.Store object key for a content address. The

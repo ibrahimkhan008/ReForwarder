@@ -81,7 +81,7 @@ func TestRotatingWriterWritesAndRotates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open rotating file: %v", err)
 	}
-	defer rw.Close()
+	defer func() { _ = rw.Close() }()
 
 	if _, err := rw.Write([]byte("first-entry\n")); err != nil {
 		t.Fatalf("write: %v", err)
@@ -108,7 +108,7 @@ func TestRotatingWriterCapsFileCount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open rotating file: %v", err)
 	}
-	defer rw.Close()
+	defer func() { _ = rw.Close() }()
 
 	// Each entry overflows the 10-byte cap → a rotation per write.
 	for i := 0; i < 6; i++ {
@@ -213,7 +213,7 @@ func TestInitDisabledByDefault(t *testing.T) {
 func TestInitBadSinkNameIsRefused(t *testing.T) {
 	t.Setenv("POSTA_LOG_SINKS", "stdout,journald")
 	if closer, err := Init(); err == nil {
-		closer.Close()
+		_ = closer.Close()
 		t.Errorf("unknown sink must be an error")
 	}
 }

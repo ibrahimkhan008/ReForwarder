@@ -44,7 +44,7 @@ func TestSpamTrapAdmin_CRUDAndValidation(t *testing.T) {
 	})
 
 	// Create: the local part normalizes to lowercase.
-	rec := h.do(t, "admin", 5, http.MethodPost,
+	rec := h.do(t, http.MethodPost,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/spam-traps", domID),
 		`{"local_part": "Trap.String", "note": "published on the blog"}`)
 	if rec.Code != http.StatusCreated {
@@ -65,21 +65,21 @@ func TestSpamTrapAdmin_CRUDAndValidation(t *testing.T) {
 	}
 
 	// List: exactly the created trap.
-	rec = h.do(t, "admin", 5, http.MethodGet,
+	rec = h.do(t, http.MethodGet,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/spam-traps", domID), "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list = %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// A foreign domain reads as 404.
-	rec = h.do(t, "admin", 5, http.MethodGet,
+	rec = h.do(t, http.MethodGet,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/spam-traps", foreignDom), "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("foreign domain list = %d, want 404", rec.Code)
 	}
 
 	// Validation: an @ in the local part is 400.
-	rec = h.do(t, "admin", 5, http.MethodPost,
+	rec = h.do(t, http.MethodPost,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/spam-traps", domID),
 		`{"local_part": "full@address"}`)
 	if rec.Code != http.StatusBadRequest {
@@ -87,12 +87,12 @@ func TestSpamTrapAdmin_CRUDAndValidation(t *testing.T) {
 	}
 
 	// Delete: once OK, then 404.
-	rec = h.do(t, "admin", 5, http.MethodDelete,
+	rec = h.do(t, http.MethodDelete,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/spam-traps/%d", domID, created.Data.ID), "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("delete = %d: %s", rec.Code, rec.Body.String())
 	}
-	rec = h.do(t, "admin", 5, http.MethodDelete,
+	rec = h.do(t, http.MethodDelete,
 		fmt.Sprintf("/api/v1/workspaces/current/domains/%d/spam-traps/%d", domID, created.Data.ID), "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("second delete = %d, want 404", rec.Code)

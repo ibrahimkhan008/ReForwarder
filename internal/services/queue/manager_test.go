@@ -98,12 +98,12 @@ func (d *recDispatcher) captured() []recEvent {
 	return append([]recEvent(nil), d.events...)
 }
 
-func (d *recDispatcher) count(event string) int {
+func (d *recDispatcher) count() int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	n := 0
 	for _, e := range d.events {
-		if e.event == event {
+		if e.event == "email.failed" {
 			n++
 		}
 	}
@@ -372,7 +372,7 @@ func TestRecordFailureHonorsIntervalList(t *testing.T) {
 	if row.Status != models.ScheduleStatusExhausted || row.NextRetryAt != nil {
 		t.Fatalf("row = %s next=%v, want exhausted with cleared next", row.Status, row.NextRetryAt)
 	}
-	if got := f.dispatcher.count("email.failed"); got != 1 {
+	if got := f.dispatcher.count(); got != 1 {
 		t.Fatalf("notify emissions = %d, want 1", got)
 	}
 	ev := f.dispatcher.captured()[0]
@@ -564,7 +564,7 @@ func TestFinalizeEmailNotifiesActiveRows(t *testing.T) {
 			t.Fatalf("row %s status = %s, want cancelled", row.Recipient, row.Status)
 		}
 	}
-	if got := f.dispatcher.count("email.failed"); got != 2 {
+	if got := f.dispatcher.count(); got != 2 {
 		t.Fatalf("notify emissions = %d, want 2 (one per row)", got)
 	}
 }
@@ -587,7 +587,7 @@ func TestMarkDeliveredClosesRows(t *testing.T) {
 	if row.Status != models.ScheduleStatusDelivered {
 		t.Fatalf("row status = %s, want delivered", row.Status)
 	}
-	if got := f.dispatcher.count("email.failed"); got != 0 {
+	if got := f.dispatcher.count(); got != 0 {
 		t.Fatalf("notify emissions = %d, want 0", got)
 	}
 	if d, _ := f.mgr.DecideRetry(em.ID, time.Now()); d != DecisionExhausted {
@@ -686,7 +686,7 @@ func TestSweepExpired(t *testing.T) {
 	if stats.Notified != 1 {
 		t.Fatalf("stats.Notified = %d, want 1", stats.Notified)
 	}
-	if got := f.dispatcher.count("email.failed"); got < 1 {
+	if got := f.dispatcher.count(); got < 1 {
 		t.Fatalf("webhook email.failed emissions = %d, want at least the message-level one", got)
 	}
 

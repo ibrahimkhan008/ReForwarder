@@ -272,7 +272,7 @@ type Config struct {
 	// SF-42 attachment blocklists: extensions (".exe,.scr") and SHA-256
 	// content digests quarantined on sight in the inbound filter. Empty
 	// (the default) disables both lists.
-	SpamBlockedExt   string // POSTA_SPAM_ATTACHMENT_BLOCK_EXT
+	SpamBlockedExt    string // POSTA_SPAM_ATTACHMENT_BLOCK_EXT
 	SpamBlockedHashes string // POSTA_SPAM_ATTACHMENT_BLOCK_SHA256
 
 	// SF-42 external-dependency surfaces (the ADR-006 amendment), all
@@ -285,10 +285,10 @@ type Config struct {
 	//     (header X-Rule-Feed-Signature: sha256=<hex> over the raw body).
 	//   SpamRuleFeedIntervalMins: the refresh cadence (default 60; the
 	//     refresh cron).
-	SpamCheckURL           string
-	SpamCheckTimeoutSecs   int
-	SpamRuleFeedURL        string
-	SpamRuleFeedSecret     string
+	SpamCheckURL             string
+	SpamCheckTimeoutSecs     int
+	SpamRuleFeedURL          string
+	SpamRuleFeedSecret       string
 	SpamRuleFeedIntervalMins int
 
 	// Web form message settings
@@ -577,6 +577,12 @@ const (
 	DBDriverSQLite   = "sqlite"
 )
 
+// TLS handshake modes accepted by the inbound, relay, and submission gates.
+const (
+	tlsModeNone     = "none"
+	tlsModeStartTLS = "starttls"
+)
+
 // Driver returns the configured data-store backend ("postgres" when unset —
 // the pre-SF-76 default, unchanged).
 func (c *DatabaseConfig) DriverName() string {
@@ -854,29 +860,29 @@ func New() *Config {
 		InboundTLSKeyFile:     goutils.Env("POSTA_INBOUND_TLS_KEY_FILE", ""),
 		InboundSMTPRateLimit:  goutils.EnvInt("POSTA_INBOUND_SMTP_RATE_LIMIT", 60),
 		InboundSMTPRateWindow: goutils.EnvInt("POSTA_INBOUND_SMTP_RATE_WINDOW", 60),
-		LMTPEnabled: goutils.EnvBool("POSTA_LMTP_ENABLED", false),
-		LMTPPort:    goutils.EnvInt("POSTA_LMTP_PORT", 24),
+		LMTPEnabled:           goutils.EnvBool("POSTA_LMTP_ENABLED", false),
+		LMTPPort:              goutils.EnvInt("POSTA_LMTP_PORT", 24),
 
 		// Hosted-mailbox auto-provisioning (OB-3, ADR-003, flow F13).
 		MailstoreAutoProvision: goutils.EnvBool("POSTA_MAILSTORE_AUTO_PROVISION", true),
 
 		// Spam & malware filtering (OB-2, ADR-006).
-		SpamFilterEnabled:       goutils.EnvBool("POSTA_SPAM_FILTER_ENABLED", true),
-		SpamDNSBLZones:          goutils.Env("POSTA_SPAM_DNSBL_ZONES", ""),
-		SpamExternalFilter:      goutils.EnvBool("POSTA_SPAM_EXTERNAL_FILTER_ENABLED", false),
-		SpamExternalFilterEvent: goutils.Env("POSTA_SPAM_EXTERNAL_FILTER_EVENT", "email.inbound.filter"),
-		SpamExternalFilterTO:    time.Duration(goutils.EnvInt("POSTA_SPAM_EXTERNAL_FILTER_TIMEOUT", 5)) * time.Second,
-		ClamAVHost:              goutils.Env("POSTA_CLAMAV_HOST", ""),
-		ClamAVPort:              goutils.EnvInt("POSTA_CLAMAV_PORT", 3310),
-		ClamAVTimeout:           time.Duration(goutils.EnvInt("POSTA_CLAMAV_TIMEOUT", 30)) * time.Second,
-		ClamAVFailMode:          goutils.Env("POSTA_CLAMAV_FAIL_MODE", "open"),
-		SpamBlockedExt:    goutils.Env("POSTA_SPAM_ATTACHMENT_BLOCK_EXT", ""),
-		SpamBlockedHashes: goutils.Env("POSTA_SPAM_ATTACHMENT_BLOCK_SHA256", ""),
-		SpamCheckURL:              goutils.Env("POSTA_SPAM_CHECK_URL", ""),
-		SpamCheckTimeoutSecs:      goutils.EnvInt("POSTA_SPAM_CHECK_TIMEOUT_SECS", 3),
-		SpamRuleFeedURL:           goutils.Env("POSTA_SPAM_RULE_FEED_URL", ""),
-		SpamRuleFeedSecret:        goutils.Env("POSTA_SPAM_RULE_FEED_SECRET", ""),
-		SpamRuleFeedIntervalMins:  goutils.EnvInt("POSTA_SPAM_RULE_FEED_INTERVAL_MINS", 60),
+		SpamFilterEnabled:        goutils.EnvBool("POSTA_SPAM_FILTER_ENABLED", true),
+		SpamDNSBLZones:           goutils.Env("POSTA_SPAM_DNSBL_ZONES", ""),
+		SpamExternalFilter:       goutils.EnvBool("POSTA_SPAM_EXTERNAL_FILTER_ENABLED", false),
+		SpamExternalFilterEvent:  goutils.Env("POSTA_SPAM_EXTERNAL_FILTER_EVENT", "email.inbound.filter"),
+		SpamExternalFilterTO:     time.Duration(goutils.EnvInt("POSTA_SPAM_EXTERNAL_FILTER_TIMEOUT", 5)) * time.Second,
+		ClamAVHost:               goutils.Env("POSTA_CLAMAV_HOST", ""),
+		ClamAVPort:               goutils.EnvInt("POSTA_CLAMAV_PORT", 3310),
+		ClamAVTimeout:            time.Duration(goutils.EnvInt("POSTA_CLAMAV_TIMEOUT", 30)) * time.Second,
+		ClamAVFailMode:           goutils.Env("POSTA_CLAMAV_FAIL_MODE", "open"),
+		SpamBlockedExt:           goutils.Env("POSTA_SPAM_ATTACHMENT_BLOCK_EXT", ""),
+		SpamBlockedHashes:        goutils.Env("POSTA_SPAM_ATTACHMENT_BLOCK_SHA256", ""),
+		SpamCheckURL:             goutils.Env("POSTA_SPAM_CHECK_URL", ""),
+		SpamCheckTimeoutSecs:     goutils.EnvInt("POSTA_SPAM_CHECK_TIMEOUT_SECS", 3),
+		SpamRuleFeedURL:          goutils.Env("POSTA_SPAM_RULE_FEED_URL", ""),
+		SpamRuleFeedSecret:       goutils.Env("POSTA_SPAM_RULE_FEED_SECRET", ""),
+		SpamRuleFeedIntervalMins: goutils.EnvInt("POSTA_SPAM_RULE_FEED_INTERVAL_MINS", 60),
 
 		MessagesEnabled:           goutils.EnvBool("POSTA_MESSAGES_ENABLED", false),
 		MessagesMaxBodyBytes:      int64(goutils.EnvInt("POSTA_MESSAGES_MAX_BODY_BYTES", 65536)),
@@ -1012,8 +1018,8 @@ func (c *Config) validate() error {
 	if c.MessagesEnabled && c.MessagesInboundDomain != "" && !c.InboundEnabled {
 		return fmt.Errorf("POSTA_MESSAGES_INBOUND_DOMAIN requires POSTA_INBOUND_ENABLED=true")
 	}
-	if c.InboundEnabled && c.InboundTLSMode != "" && c.InboundTLSMode != "none" {
-		if c.InboundTLSMode != "starttls" {
+	if c.InboundEnabled && c.InboundTLSMode != "" && c.InboundTLSMode != tlsModeNone {
+		if c.InboundTLSMode != tlsModeStartTLS {
 			return fmt.Errorf("unsupported POSTA_INBOUND_TLS_MODE %q (use none or starttls)", c.InboundTLSMode)
 		}
 		if c.InboundTLSCertFile == "" || c.InboundTLSKeyFile == "" {
@@ -1022,8 +1028,8 @@ func (c *Config) validate() error {
 	}
 	if c.SMTPRelayEnabled {
 		switch c.SMTPRelayTLSMode {
-		case "", "none":
-		case "starttls":
+		case "", tlsModeNone:
+		case tlsModeStartTLS:
 			if c.SMTPRelayTLSCertFile == "" || c.SMTPRelayTLSKeyFile == "" {
 				return fmt.Errorf("POSTA_SMTP_RELAY_TLS_MODE=starttls requires POSTA_SMTP_RELAY_TLS_CERT_FILE and POSTA_SMTP_RELAY_TLS_KEY_FILE")
 			}
@@ -1033,8 +1039,8 @@ func (c *Config) validate() error {
 	}
 	if c.SubmissionEnabled {
 		switch c.SubmissionTLSMode {
-		case "", "none":
-		case "starttls":
+		case "", tlsModeNone:
+		case tlsModeStartTLS:
 			// A static certificate pair OR the ACME SNI map (SF-34, ADR-007
 			// decision 3) can serve the STARTTLS handshake; without either,
 			// starttls mode has no certificate to offer.

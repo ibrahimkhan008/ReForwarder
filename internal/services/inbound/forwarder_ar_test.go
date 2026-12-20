@@ -24,7 +24,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
 )
 
 // SF-49 tests: the Authentication-Results injection at FORWARD composition

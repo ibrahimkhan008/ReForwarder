@@ -86,7 +86,7 @@ func TestRelayPathRefusesPlaintextRelayForRequireTLSMessage(t *testing.T) {
 	if got := state.statusOf("emails", 91); got != string(models.EmailStatusFailed) {
 		t.Fatalf("status = %v, want failed", got)
 	}
-	if got := state.stringOf("emails", 91, "error_message"); !strings.Contains(got, "REQUIRETLS") {
+	if got := state.stringOf(91); !strings.Contains(got, "REQUIRETLS") {
 		t.Fatalf("error_message = %q, want the REQUIRETLS reason", got)
 	}
 }
@@ -115,7 +115,7 @@ func TestRelayPathPlainMessageKeepsLegacyBehavior(t *testing.T) {
 			t.Fatalf("plain message hit the REQUIRETLS guard: %v", err)
 		}
 	}
-	if got := state.stringOf("emails", 92, "error_message"); strings.Contains(got, "REQUIRETLS") {
+	if got := state.stringOf(92); strings.Contains(got, "REQUIRETLS") {
 		t.Fatalf("error_message = %q, want a transport-level failure (guard must not fire)", got)
 	}
 }

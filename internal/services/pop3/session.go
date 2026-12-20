@@ -142,7 +142,7 @@ func (s *session) serve() {
 	s.writeLine("+OK " + s.srv.cfg.Hostname + " POP3 server ready")
 
 	for s.state != stateClosed {
-		s.conn.SetReadDeadline(time.Now().Add(s.srv.cfg.IdleTimeout))
+		_ = s.conn.SetReadDeadline(time.Now().Add(s.srv.cfg.IdleTimeout))
 		line, err := readCommandLine(s.reader)
 		if err != nil {
 			return // client vanished, idle timeout, or unusable input
@@ -192,7 +192,7 @@ func (s *session) close() {
 // ---- wire helpers ----
 
 func (s *session) writeLine(line string) {
-	s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	_ = s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 	_, _ = s.writer.WriteString(line)
 	_, _ = s.writer.WriteString("\r\n")
 	_ = s.writer.Flush()
@@ -377,7 +377,7 @@ func (s *session) doSTLS() {
 	s.writeLine("+OK begin TLS negotiation")
 	_ = s.writer.Flush()
 
-	s.conn.SetDeadline(time.Now().Add(tlsHandshakeTimeout))
+	_ = s.conn.SetDeadline(time.Now().Add(tlsHandshakeTimeout))
 	tlsConn := tls.Server(s.conn, s.srv.tlsConfig)
 	if err := tlsConn.Handshake(); err != nil {
 		s.writeLine("-ERR TLS negotiation failed")
@@ -392,5 +392,5 @@ func (s *session) doSTLS() {
 	s.writer = bufio.NewWriter(tlsConn)
 	s.tls = true
 	s.pendingUser = ""
-	s.conn.SetDeadline(time.Time{})
+	_ = s.conn.SetDeadline(time.Time{})
 }

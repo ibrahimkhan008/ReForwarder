@@ -248,27 +248,27 @@ func (p *searchParser) parseKey() (mailstore.SearchNode, error) {
 	switch kw {
 	case "ALL":
 		return mailstore.SearchAll{}, nil
-	case "ANSWERED":
+	case atomAnswered:
 		return flagNode(models.FlagAnswered, true), nil
 	case "UNANSWERED":
 		return flagNode(models.FlagAnswered, false), nil
-	case "SEEN":
+	case atomSeen:
 		return flagNode(models.FlagSeen, true), nil
 	case "UNSEEN":
 		return flagNode(models.FlagSeen, false), nil
-	case "FLAGGED":
+	case atomFlagged:
 		return flagNode(models.FlagFlagged, true), nil
 	case "UNFLAGGED":
 		return flagNode(models.FlagFlagged, false), nil
-	case "DELETED":
+	case atomDeleted:
 		return flagNode(models.FlagDeleted, true), nil
 	case "UNDELETED":
 		return flagNode(models.FlagDeleted, false), nil
-	case "DRAFT":
+	case atomDraft:
 		return flagNode(models.FlagDraft, true), nil
 	case "UNDRAFT":
 		return flagNode(models.FlagDraft, false), nil
-	case "RECENT":
+	case atomRecent:
 		return flagNode(models.FlagRecent, true), nil
 	case "OLD":
 		return flagNode(models.FlagRecent, false), nil
@@ -284,17 +284,17 @@ func (p *searchParser) parseKey() (mailstore.SearchNode, error) {
 		}
 		set := kw == "KEYWORD"
 		switch strings.ToUpper(strings.TrimPrefix(v, "\\")) {
-		case "SEEN":
+		case atomSeen:
 			return flagNode(models.FlagSeen, set), nil
-		case "ANSWERED":
+		case atomAnswered:
 			return flagNode(models.FlagAnswered, set), nil
-		case "FLAGGED":
+		case atomFlagged:
 			return flagNode(models.FlagFlagged, set), nil
-		case "DRAFT":
+		case atomDraft:
 			return flagNode(models.FlagDraft, set), nil
-		case "DELETED":
+		case atomDeleted:
 			return flagNode(models.FlagDeleted, set), nil
-		case "RECENT":
+		case atomRecent:
 			return flagNode(models.FlagRecent, set), nil
 		}
 		// Custom keywords have no storage: KEYWORD never matches, UNKEYWORD
@@ -346,7 +346,7 @@ func (p *searchParser) parseKey() (mailstore.SearchNode, error) {
 		}
 		return mailstore.SearchHeaderKey{Field: field, Value: value}, nil
 
-	case "BODY":
+	case atomBody:
 		v, serr := p.keyString("BODY text")
 		if serr != nil {
 			return nil, serr
@@ -359,7 +359,7 @@ func (p *searchParser) parseKey() (mailstore.SearchNode, error) {
 		}
 		return mailstore.SearchTextKey{Text: v}, nil
 
-	case "UID":
+	case atomUID:
 		set, serr := p.keySet("UID sequence set")
 		if serr != nil {
 			return nil, serr

@@ -347,7 +347,7 @@ func rshEqual(a, b driver.Value) bool {
 	return a == b
 }
 
-func newRshServer(t *testing.T, state *rshState) (*okapi.TestServer, *rshState) {
+func newRshServer(t *testing.T, state *rshState) *okapi.TestServer {
 	t.Helper()
 	gdb := rshGorm(t, state)
 	h := NewReportObjectHandler(
@@ -370,7 +370,7 @@ func newRshServer(t *testing.T, state *rshState) (*okapi.TestServer, *rshState) 
 	})
 	g.Use(probe)
 	g.Patch("/domains/{id:int}/report-settings", okapi.H(h.SetReportSettings))
-	return o, state
+	return o
 }
 
 func rshPatchBody(rua string, hours, maxBytes int) string {
@@ -380,9 +380,8 @@ func rshPatchBody(rua string, hours, maxBytes int) string {
 	return `{"rua":"` + rua + `","report_interval_hours":` + strconv.Itoa(hours) + `,"report_max_bytes":` + strconv.Itoa(maxBytes) + `}`
 }
 
-// rshDo sends an authenticated request with an optional JSON body and an
-// optional workspace-role override (the binding defaults to admin).
-func rshDo(t *testing.T, o *okapi.TestServer, method, path, role, body string) *httptest.ResponseRecorder {
+// rshDo sends an authenticated request with an optional JSON body.
+func rshDo(t *testing.T, o *okapi.TestServer, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	var rd io.Reader
 	if body != "" {
@@ -391,9 +390,6 @@ func rshDo(t *testing.T, o *okapi.TestServer, method, path, role, body string) *
 	req := httptest.NewRequest(method, path, rd)
 	req.Header.Set("Authorization", "Bearer "+logsTestJWT(t, "user"))
 	req.Header.Set("X-Test-Workspace", dmrTestWorkspace)
-	if role != "" {
-		req.Header.Set("X-Test-Workspace-Role", role)
-	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -447,7 +443,7 @@ func TestReportSettingsGetAndIsolation(t *testing.T) {
 		"id": uint(11), "user_id": uint(42), "workspace_id": wsID(99),
 		"domain": "foreign.com", "ownership_verified": true,
 	})
-	o, _ := newRshServer(t, state)
+	o := newRshServer(t, state)
 
 	code, res := rshGetSettings(t, o, 10)
 	if code != http.StatusOK {
@@ -458,7 +454,7 @@ func TestReportSettingsGetAndIsolation(t *testing.T) {
 		t.Fatalf("settings = %+v", res.Data.Settings)
 	}
 
-	foreign := rshDo(t, o, http.MethodGet, "/workspaces/current/domains/11/report-settings", "", "")
+	foreign := rshDo(t, o, http.MethodGet, "/workspaces/current/domains/11/report-settings", "")
 	if foreign.Code != http.StatusNotFound {
 		t.Fatalf("foreign domain settings = %d, want 404 (isolation)", foreign.Code)
 	}
@@ -471,9 +467,9 @@ func TestReportSettingsPatchPersists(t *testing.T) {
 		"id": uint(10), "user_id": uint(7), "workspace_id": wsID(3),
 		"domain": "example.com", "ownership_verified": true,
 	})
-	o, _ := newRshServer(t, state)
+	o := newRshServer(t, state)
 
-	rec := rshDo(t, o, http.MethodPatch, "/workspaces/current/domains/10/report-settings", "",
+	rec := rshDo(t, o, http.MethodPatch, "/workspaces/current/domains/10/report-settings",
 		rshPatchBody("reports@example.com, dmarc@other.example", 72, 2097152))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("settings patch = %d: %s", rec.Code, rec.Body.String())
@@ -499,7 +495,7 @@ func TestReportSettingsPatchValidation(t *testing.T) {
 		"id": uint(10), "user_id": uint(7), "workspace_id": wsID(3),
 		"domain": "example.com", "ownership_verified": true,
 	})
-	o, _ := newRshServer(t, state)
+	o := newRshServer(t, state)
 
 	cases := map[string]string{
 		"bad rua":         rshPatchBody("not-an-address", 24, 0),
@@ -509,7 +505,7 @@ func TestReportSettingsPatchValidation(t *testing.T) {
 		"oversize bytes":  rshPatchBody("reports@example.com", 24, 32*1024*1024),
 	}
 	for name, body := range cases {
-		rec := rshDo(t, o, http.MethodPatch, "/workspaces/current/domains/10/report-settings", "", body)
+		rec := rshDo(t, o, http.MethodPatch, "/workspaces/current/domains/10/report-settings", body)
 		t.Logf("%s: patch response = %d %s", name, rec.Code, rec.Body.String())
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s: patch = %d, want 400", name, rec.Code)
@@ -530,9 +526,9 @@ func TestReportSettingsPatchRequiresVerifiedDomain(t *testing.T) {
 		"id": uint(10), "user_id": uint(7), "workspace_id": wsID(3),
 		"domain": "unverified.example.com", "ownership_verified": false,
 	})
-	o, _ := newRshServer(t, state)
+	o := newRshServer(t, state)
 
-	rec := rshDo(t, o, http.MethodPatch, "/workspaces/current/domains/10/report-settings", "",
+	rec := rshDo(t, o, http.MethodPatch, "/workspaces/current/domains/10/report-settings",
 		rshPatchBody("reports@example.com", 24, 0))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("unverified-domain patch = %d, want 400 (verified-domain gate)", rec.Code)

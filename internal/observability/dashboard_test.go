@@ -116,8 +116,7 @@ func TestGrafanaDashboardJSONIsValid(t *testing.T) {
 
 	panelCount := 0
 	exprCount := 0
-	var checkExprs func(panelTitle string, targets []dashTarget)
-	checkExprs = func(panelTitle string, targets []dashTarget) {
+	var checkExprs = func(panelTitle string, targets []dashTarget) {
 		for _, tgt := range targets {
 			if tgt.Expr == "" {
 				continue
@@ -128,7 +127,7 @@ func TestGrafanaDashboardJSONIsValid(t *testing.T) {
 				if known[name] {
 					continue
 				}
-				// Histogram panels query _bucket/_sum/_count series.
+
 				matched := false
 				for _, suf := range histogramSuffixes {
 					base := name[:len(name)-len(suf)]

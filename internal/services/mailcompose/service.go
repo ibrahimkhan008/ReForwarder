@@ -231,7 +231,7 @@ func envelopeRecipients(in MessageInput) ([]string, []string, []string, error) {
 // mailbox when named (ownership-checked here, the same scoping every mailstore
 // read applies), otherwise the mailbox named after the sending address,
 // provisioned on first use when auto-provision is on.
-func (s *Service) resolveMailbox(ctx context.Context, userID, workspaceID uint, in MessageInput) (*models.Mailbox, error) {
+func (s *Service) resolveMailbox(userID, workspaceID uint, in MessageInput) (*models.Mailbox, error) {
 	if in.MailboxID != 0 {
 		mb, err := s.store.GetMailbox(in.MailboxID, userID, workspaceID)
 		if err != nil {
@@ -242,11 +242,11 @@ func (s *Service) resolveMailbox(ctx context.Context, userID, workspaceID uint, 
 		}
 		return mb, nil
 	}
-	return s.resolveMailboxByName(ctx, userID, workspaceID, strings.ToLower(addressOnly(in.From)))
+	return s.resolveMailboxByName(userID, workspaceID, strings.ToLower(addressOnly(in.From)))
 }
 
 // resolveMailboxByName implements resolveMailbox's address-named path.
-func (s *Service) resolveMailboxByName(ctx context.Context, userID, workspaceID uint, addr string) (*models.Mailbox, error) {
+func (s *Service) resolveMailboxByName(userID, workspaceID uint, addr string) (*models.Mailbox, error) {
 	mb, err := s.store.FindMailboxByName(userID, addr)
 	if err == nil {
 		return mb, nil

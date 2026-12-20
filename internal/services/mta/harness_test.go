@@ -100,10 +100,6 @@ func withReply(prefix, reply string) func(*mxServer) {
 	return func(s *mxServer) { s.repls[strings.ToUpper(prefix)] = reply }
 }
 
-func withHeloName(name string) func(*mxServer) {
-	return func(s *mxServer) { s.helo = name }
-}
-
 func (s *mxServer) addr() string { return s.ln.Addr().String() }
 
 func (s *mxServer) accept() {

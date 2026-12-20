@@ -51,12 +51,12 @@ import (
 // build time against the live published policy (adkim/aspf), exactly as the
 // evaluator applied it when the verdict was computed.
 type RecordRow struct {
-	ClientIP    string
-	Disposition string // none|quarantine|reject (the stored recommendation)
-	SPFResult   string // pass|fail|softfail|neutral|none|temperror|permerror
-	SPFDomain   string
-	DKIMResult  string // pass|fail|none|temperror|permerror
-	DKIMDomain  string
+	ClientIP     string
+	Disposition  string // none|quarantine|reject (the stored recommendation)
+	SPFResult    string // pass|fail|softfail|neutral|none|temperror|permerror
+	SPFDomain    string
+	DKIMResult   string // pass|fail|none|temperror|permerror
+	DKIMDomain   string
 	DKIMSelector string
 }
 
@@ -84,6 +84,14 @@ type Aggregator struct {
 }
 
 const defaultMaxResults = 10000
+
+// verdictPass / verdictFail are the DMARC evaluation verdict values stored on
+// the inbound verification substrate and emitted into the aggregate report's
+// policy-evaluated alignment.
+const (
+	verdictPass = "pass"
+	verdictFail = "fail"
+)
 
 // NewAggregator builds the aggregator over the inbound_auth_results
 // substrate.
@@ -125,7 +133,7 @@ func (a *Aggregator) Aggregate(ctx context.Context, start, end time.Time) (aggs 
 		// Rows with none (no published policy — nothing to report against)
 		// and temperror/permerror (resolver trouble — not an evaluation of
 		// the policy) are skipped and logged, never guessed.
-		if domain == "" || (r.DMARCResult != "pass" && r.DMARCResult != "fail") {
+		if domain == "" || (r.DMARCResult != verdictPass && r.DMARCResult != verdictFail) {
 			skipped++
 			a.logSkip(fmt.Sprintf("dmarc: row skipped (dmarc_result %q on %q is not a reportable evaluation)", r.DMARCResult, domain))
 			continue

@@ -27,8 +27,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/goposta/posta/internal/models"
 	"github.com/google/uuid"
+	"github.com/goposta/posta/internal/models"
 )
 
 // RFC 3464 delivery-status-notification builder (SF-10). A locally-originated

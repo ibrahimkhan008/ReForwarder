@@ -48,8 +48,8 @@ func TestWarmupDayIndexAcrossDays(t *testing.T) {
 		{47 * time.Hour, 1},
 		{72 * time.Hour, 3},
 		{4 * 24 * time.Hour, 4},
-		{5 * 24 * time.Hour, 5},  // ramp completed exactly
-		{9 * 24 * time.Hour, 9},  // long past the ramp
+		{5 * 24 * time.Hour, 5}, // ramp completed exactly
+		{9 * 24 * time.Hour, 9}, // long past the ramp
 	}
 	for _, c := range cases {
 		if got := WarmupDayIndex(s, base.Add(c.offset)); got != c.want {
@@ -80,8 +80,8 @@ func TestWarmupDailyCapAcrossDays(t *testing.T) {
 		{48 * time.Hour, 400},
 		{72 * time.Hour, 800},
 		{96 * time.Hour, 1600},
-		{5 * 24 * time.Hour, 0},   // ramp complete — uncapped
-		{10 * 24 * time.Hour, 0},  // still uncapped later
+		{5 * 24 * time.Hour, 0},  // ramp complete — uncapped
+		{10 * 24 * time.Hour, 0}, // still uncapped later
 	}
 	for _, c := range cases {
 		if got := WarmupDailyCap(s, base.Add(c.offset)); got != c.want {

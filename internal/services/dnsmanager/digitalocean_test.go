@@ -33,11 +33,11 @@ import (
 // doFake is a fake DigitalOcean API v2 server (bearer-token gated): a domain
 // with relative-named records ("@" for the apex) and the v2 shapes.
 type doFake struct {
-	mu      sync.Mutex
-	token   string
-	domain  string
-	records []doRecord
-	seq     int
+	mu         sync.Mutex
+	token      string
+	domain     string
+	records    []doRecord
+	seq        int
 	failStatus int
 	failBody   string
 }

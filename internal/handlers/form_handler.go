@@ -40,6 +40,12 @@ const metaSlug = "slug"
 const publicKeyAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 const publicKeyLength = 22
 
+// URL schemes compared against parsed request URLs in several handlers.
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+)
+
 var formSlugPattern = regexp.MustCompile(`[^a-z0-9]+`)
 
 type FormHandler struct {
@@ -558,7 +564,7 @@ func normalizeNotifyMode(v string) models.NotifyMode {
 
 func isHTTPURL(v string) bool {
 	u, err := url.Parse(v)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+	return err == nil && (u.Scheme == schemeHTTP || u.Scheme == schemeHTTPS) && u.Host != ""
 }
 
 func clampInt(v, lo, hi int) int {

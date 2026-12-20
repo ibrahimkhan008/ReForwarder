@@ -252,7 +252,7 @@ func TestHarnessStarttlsUpgradeFlow(t *testing.T) {
 	env.server.SetTLSConfig(&tls.Config{Certificates: []tls.Certificate{cert}})
 	c2 := dialEnv(t, env.addr)
 	c2.greeting()
-	u, tagged := c2.cmd("s2", "CAPABILITY")
+	u, _ := c2.cmd("s2", "CAPABILITY")
 	if !strings.Contains(strings.Join(u, "\n"), "STARTTLS") {
 		t.Fatalf("STARTTLS must be advertised with a certificate: %v", u)
 	}
@@ -262,7 +262,7 @@ func TestHarnessStarttlsUpgradeFlow(t *testing.T) {
 	}
 	c2.starttls()
 
-	u, tagged = c2.cmd("s4", "CAPABILITY")
+	u, _ = c2.cmd("s4", "CAPABILITY")
 	caps := strings.Join(u, "\n")
 	if strings.Contains(caps, "STARTTLS") {
 		t.Fatalf("STARTTLS must disappear after the upgrade: %v", u)
@@ -287,8 +287,8 @@ func TestHarnessStarttlsUpgradeFlow(t *testing.T) {
 // the SELECT banner.
 func TestHarnessSelectExamineSemantics(t *testing.T) {
 	env := newIMAPEnv(t)
-	env.appendMessage("one", "a@t.test", simpleRawMessage("m1@t.test", "one", "a@t.test", "b@t.test", "body one"))
-	env.appendMessage("two", "a@t.test", simpleRawMessage("m2@t.test", "two", "a@t.test", "b@t.test", "body two"))
+	env.appendMessage("one", simpleRawMessage("m1@t.test", "one", "a@t.test", "b@t.test", "body one"))
+	env.appendMessage("two", simpleRawMessage("m2@t.test", "two", "a@t.test", "b@t.test", "body two"))
 
 	c := dialEnv(t, env.addr)
 	c.greeting()
@@ -320,7 +320,7 @@ func TestHarnessSelectExamineSemantics(t *testing.T) {
 		t.Fatalf("PERMANENTFLAGS banner missing: %v", got)
 	}
 
-	u, tagged = c.expectOK("m3", "EXAMINE INBOX")
+	_, tagged = c.expectOK("m3", "EXAMINE INBOX")
 	if !strings.Contains(tagged, "[READ-ONLY]") {
 		t.Fatalf("EXAMINE must answer [READ-ONLY]: %q", tagged)
 	}
@@ -355,7 +355,7 @@ func TestHarnessAppendFetchSectionsAndPeek(t *testing.T) {
 	c.expectOK("q1", "SELECT INBOX")
 
 	// APPEND with synchronizing literal.
-	tagged := c.appendLiteral("q2", "INBOX", " (\\Seen)", raw)
+	tagged := c.appendLiteral("q2", " (\\Seen)", raw)
 	if !strings.HasPrefix(tagged, "q2 OK") {
 		t.Fatalf("APPEND: %q", tagged)
 	}
@@ -409,7 +409,7 @@ func TestHarnessAppendFetchSectionsAndPeek(t *testing.T) {
 
 	// BODY.PEEK[TEXT] on an unseen message does not set \Seen; a non-peek
 	// section fetch does.
-	env.appendMessage("peeked", "a@t.test", simpleRawMessage("peek-1@t.test", "peeked", "a@t.test", "b@t.test", "peek body"))
+	env.appendMessage("peeked", simpleRawMessage("peek-1@t.test", "peeked", "a@t.test", "b@t.test", "peek body"))
 	c.expectOK("q8", "NOOP")
 	u, _ = c.expectOK("q9", "FETCH 2 (BODY.PEEK[TEXT] FLAGS)")
 	if !strings.Contains(literalOf(strings.Join(u, "")), "peek body") {
@@ -449,7 +449,7 @@ func TestHarnessAppendFetchSectionsAndPeek(t *testing.T) {
 func TestHarnessFetchMacrosAndStructure(t *testing.T) {
 	env := newIMAPEnv(t)
 	raw := simpleRawMessage("macro-1@t.test", "Struct Test", "from@t.test", "to@t.test", "macro body")
-	env.appendMessage("Struct Test", "from@t.test", raw)
+	env.appendMessage("Struct Test", raw)
 	c := dialEnv(t, env.addr)
 	c.greeting()
 	env.server.cfg.AllowCleartextAuth = true
@@ -509,8 +509,8 @@ func TestHarnessFetchMacrosAndStructure(t *testing.T) {
 // tagged NO; re-observing re-arms the store.
 func TestHarnessStoreFlagVariantsAndCASConflict(t *testing.T) {
 	env := newIMAPEnv(t)
-	env.appendMessage("s-one", "a@t.test", simpleRawMessage("s1@t.test", "s-one", "a@t.test", "b@t.test", "body"))
-	env.appendMessage("s-two", "a@t.test", simpleRawMessage("s2@t.test", "s-two", "a@t.test", "b@t.test", "body"))
+	env.appendMessage("s-one", simpleRawMessage("s1@t.test", "s-one", "a@t.test", "b@t.test", "body"))
+	env.appendMessage("s-two", simpleRawMessage("s2@t.test", "s-two", "a@t.test", "b@t.test", "body"))
 
 	a := dialEnv(t, env.addr)
 	a.greeting()
@@ -557,7 +557,7 @@ func TestHarnessStoreFlagVariantsAndCASConflict(t *testing.T) {
 // from the source.
 func TestHarnessCopyMoveUIDValidity(t *testing.T) {
 	env := newIMAPEnv(t)
-	env.appendMessage("cm-one", "a@t.test", simpleRawMessage("cm1@t.test", "cm-one", "a@t.test", "b@t.test", "body"))
+	env.appendMessage("cm-one", simpleRawMessage("cm1@t.test", "cm-one", "a@t.test", "b@t.test", "body"))
 	c := dialEnv(t, env.addr)
 	c.greeting()
 	env.server.cfg.AllowCleartextAuth = true
@@ -608,8 +608,8 @@ func TestHarnessCopyMoveUIDValidity(t *testing.T) {
 // silently.
 func TestHarnessUidVariants(t *testing.T) {
 	env := newIMAPEnv(t)
-	env.appendMessage("u-one", "a@t.test", simpleRawMessage("u1@t.test", "u-one", "a@t.test", "b@t.test", "body one"))
-	env.appendMessage("u-two", "a@t.test", simpleRawMessage("u2@t.test", "u-two", "a@t.test", "b@t.test", "body two"))
+	env.appendMessage("u-one", simpleRawMessage("u1@t.test", "u-one", "a@t.test", "b@t.test", "body one"))
+	env.appendMessage("u-two", simpleRawMessage("u2@t.test", "u-two", "a@t.test", "b@t.test", "body two"))
 	c := dialEnv(t, env.addr)
 	c.greeting()
 	env.server.cfg.AllowCleartextAuth = true
@@ -650,9 +650,9 @@ func TestHarnessSearchKeys(t *testing.T) {
 	oldDate := "Date: Tue, 01 Jan 2025 10:00:00 +0000\r\n"
 	recentDate := "Date: Sat, 07 Nov 2026 09:00:00 +0000\r\n"
 	base := "From: %s\r\nTo: rcpt@t.test\r\nCc: cc@t.test\r\nSubject: %s\r\nMessage-ID: <%s>\r\n%sContent-Type: text/plain\r\n\r\n%s\r\n"
-	env.appendMessage("big", "big@t.test", fmt.Sprintf(base, "alpha@t.test", "Quarterly numbers", "srch1@t.test", oldDate, strings.Repeat("x", 5000)))
-	env.appendMessage("small", "small@t.test", fmt.Sprintf(base, "beta@t.test", "Lunch plans", "srch2@t.test", recentDate, "short body"))
-	env.appendMessage("flagged", "flag@t.test", fmt.Sprintf(base, "gamma@t.test", "Lunch numbers", "srch3@t.test", recentDate, "flag me"))
+	env.appendMessage("big", fmt.Sprintf(base, "alpha@t.test", "Quarterly numbers", "srch1@t.test", oldDate, strings.Repeat("x", 5000)))
+	env.appendMessage("small", fmt.Sprintf(base, "beta@t.test", "Lunch plans", "srch2@t.test", recentDate, "short body"))
+	env.appendMessage("flagged", fmt.Sprintf(base, "gamma@t.test", "Lunch numbers", "srch3@t.test", recentDate, "flag me"))
 
 	c := dialEnv(t, env.addr)
 	c.greeting()
@@ -713,7 +713,7 @@ func TestHarnessSearchKeys(t *testing.T) {
 func TestHarnessExpungeAndCloseSemantics(t *testing.T) {
 	env := newIMAPEnv(t)
 	for i := 1; i <= 3; i++ {
-		env.appendMessage(fmt.Sprintf("e%d", i), "a@t.test", simpleRawMessage(fmt.Sprintf("e%d@t.test", i), fmt.Sprintf("e%d", i), "a@t.test", "b@t.test", "body"))
+		env.appendMessage(fmt.Sprintf("e%d", i), simpleRawMessage(fmt.Sprintf("e%d@t.test", i), fmt.Sprintf("e%d", i), "a@t.test", "b@t.test", "body"))
 	}
 	c := dialEnv(t, env.addr)
 	c.greeting()
@@ -736,7 +736,7 @@ func TestHarnessExpungeAndCloseSemantics(t *testing.T) {
 	// EXAMINE CLOSE must NOT expunge \Deleted messages: the \Deleted flag is
 	// set by a second read-write session, the read-only session closes, and
 	// the message survives until a read-write CLOSE.
-	env.appendMessage("e4", "a@t.test", simpleRawMessage("e4@t.test", "e4", "a@t.test", "b@t.test", "body"))
+	env.appendMessage("e4", simpleRawMessage("e4@t.test", "e4", "a@t.test", "b@t.test", "body"))
 	c.expectOK("x7", "EXAMINE INBOX")
 	_, tagged := c.expectNO("x8", "STORE 1 +FLAGS (\\Deleted)")
 	if !strings.Contains(tagged, "READ-ONLY") {
@@ -765,7 +765,7 @@ func TestHarnessExpungeAndCloseSemantics(t *testing.T) {
 // append (EXISTS) and on flag changes (FETCH FLAGS); DONE ends cleanly.
 func TestHarnessIdleNotificationDelivery(t *testing.T) {
 	env := newIMAPEnv(t)
-	env.appendMessage("idle-seed", "a@t.test", simpleRawMessage("idle1@t.test", "idle-seed", "a@t.test", "b@t.test", "body"))
+	env.appendMessage("idle-seed", simpleRawMessage("idle1@t.test", "idle-seed", "a@t.test", "b@t.test", "body"))
 	a := dialEnv(t, env.addr)
 	a.greeting()
 	env.server.cfg.AllowCleartextAuth = true
@@ -783,7 +783,7 @@ func TestHarnessIdleNotificationDelivery(t *testing.T) {
 	env.server.cfg.AllowCleartextAuth = true
 	b.login(env)
 	b.expectOK("i3", "SELECT INBOX")
-	tagged := b.appendLiteral("i4", "INBOX", "", "From: x@t.test\r\n\r\nidle body\r\n")
+	tagged := b.appendLiteral("i4", "", "From: x@t.test\r\n\r\nidle body\r\n")
 	if !strings.HasPrefix(tagged, "i4 OK") {
 		t.Fatalf("b APPEND: %q", tagged)
 	}
@@ -831,7 +831,7 @@ func (c *imapClient) idleWaitFor(needle string, d time.Duration) string {
 // EXPUNGE announcements caused by other sessions.
 func TestHarnessNoopDeliversUntaggedUpdates(t *testing.T) {
 	env := newIMAPEnv(t)
-	env.appendMessage("noop-seed", "a@t.test", simpleRawMessage("n1@t.test", "noop-seed", "a@t.test", "b@t.test", "body"))
+	env.appendMessage("noop-seed", simpleRawMessage("n1@t.test", "noop-seed", "a@t.test", "b@t.test", "body"))
 	a := dialEnv(t, env.addr)
 	a.greeting()
 	env.server.cfg.AllowCleartextAuth = true
@@ -843,7 +843,7 @@ func TestHarnessNoopDeliversUntaggedUpdates(t *testing.T) {
 	env.server.cfg.AllowCleartextAuth = true
 	b.login(env)
 	b.expectOK("o2", "SELECT INBOX")
-	tagged := b.appendLiteral("o3", "INBOX", "", "From: y@t.test\r\n\r\nnoop body\r\n")
+	tagged := b.appendLiteral("o3", "", "From: y@t.test\r\n\r\nnoop body\r\n")
 	if !strings.HasPrefix(tagged, "o3 OK") {
 		t.Fatalf("b APPEND: %q", tagged)
 	}
@@ -874,7 +874,7 @@ func TestHarnessAppendQuotaRejection(t *testing.T) {
 	c.login(env)
 	c.expectOK("g1", "SELECT INBOX")
 	raw := simpleRawMessage("quota@t.test", "too big", "a@t.test", "b@t.test", strings.Repeat("b", 500))
-	tagged := c.appendLiteral("g2", "INBOX", "", raw)
+	tagged := c.appendLiteral("g2", "", raw)
 	if !strings.HasPrefix(tagged, "g2 NO") || !strings.Contains(tagged, "OVERQUOTA") {
 		t.Fatalf("over-quota APPEND must answer NO [OVERQUOTA]: %q", tagged)
 	}
@@ -944,7 +944,7 @@ func TestHarnessCreateDeleteRenameSubscribeList(t *testing.T) {
 // TestHarnessStatusItems — STATUS renders every ADR-004 item.
 func TestHarnessStatusItems(t *testing.T) {
 	env := newIMAPEnv(t)
-	env.appendMessage("st", "a@t.test", simpleRawMessage("st1@t.test", "st", "a@t.test", "b@t.test", "body"))
+	env.appendMessage("st", simpleRawMessage("st1@t.test", "st", "a@t.test", "b@t.test", "body"))
 	c := dialEnv(t, env.addr)
 	c.greeting()
 	env.server.cfg.AllowCleartextAuth = true

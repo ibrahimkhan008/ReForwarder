@@ -154,7 +154,7 @@ func (s *session) cmdAuth(arg string) {
 	switch len(fields) {
 	case 1:
 		s.writeLine("+ ")
-		s.conn.SetReadDeadline(time.Now().Add(s.srv.cfg.IdleTimeout))
+		_ = s.conn.SetReadDeadline(time.Now().Add(s.srv.cfg.IdleTimeout))
 		line, err := readCommandLine(s.reader)
 		if err != nil {
 			s.state = stateClosed
@@ -352,15 +352,15 @@ func (s *session) cmdRetr(arg string) {
 		s.writeLine("-ERR message unavailable")
 		return
 	}
-	s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-	s.writer.WriteString("+OK ")
-	s.writer.WriteString(strconv.FormatInt(int64(len(raw)), 10))
-	s.writer.WriteString(" octets\r\n")
+	_ = s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	_, _ = s.writer.WriteString("+OK ")
+	_, _ = s.writer.WriteString(strconv.FormatInt(int64(len(raw)), 10))
+	_, _ = s.writer.WriteString(" octets\r\n")
 	if err := writeStuffed(s.writer, raw); err != nil {
 		s.state = stateClosed
 		return
 	}
-	s.writer.WriteString(".\r\n")
+	_, _ = s.writer.WriteString(".\r\n")
 	if err := s.writer.Flush(); err != nil {
 		s.state = stateClosed
 		return
@@ -397,8 +397,8 @@ func (s *session) cmdTop(arg string) {
 		return
 	}
 	headers, body := splitHeaderBody(raw)
-	s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-	s.writer.WriteString("+OK\r\n")
+	_ = s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	_, _ = s.writer.WriteString("+OK\r\n")
 	if err := writeStuffed(s.writer, headers); err != nil {
 		s.state = stateClosed
 		return
@@ -407,7 +407,7 @@ func (s *session) cmdTop(arg string) {
 		s.state = stateClosed
 		return
 	}
-	s.writer.WriteString(".\r\n")
+	_, _ = s.writer.WriteString(".\r\n")
 	if err := s.writer.Flush(); err != nil {
 		s.state = stateClosed
 		return

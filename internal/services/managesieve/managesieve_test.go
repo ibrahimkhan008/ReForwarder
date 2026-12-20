@@ -368,8 +368,6 @@ func dialSieve(t *testing.T, addr string) *sieveClient {
 	return c
 }
 
-func (c *sieveClient) close() { _ = c.conn.Close() }
-
 // cmd sends one command line and returns the single-line response.
 func (c *sieveClient) cmd(line string) string {
 	c.t.Helper()
@@ -462,10 +460,11 @@ func (c *sieveClient) listScripts() ([]string, string) {
 }
 
 // authPlain sends AUTHENTICATE "PLAIN" with the initial response carrying
-// base64(authzid NUL authcid NUL password).
-func (c *sieveClient) authPlain(authzid, authcid, secret string) string {
+// base64(authzid NUL authcid NUL password). The authcid is always the test
+// user's email (msTestUserEmail); only authzid varies (impersonation tests).
+func (c *sieveClient) authPlain(authzid, secret string) string {
 	c.t.Helper()
-	token := base64.StdEncoding.EncodeToString([]byte(authzid + "\x00" + authcid + "\x00" + secret))
+	token := base64.StdEncoding.EncodeToString([]byte(authzid + "\x00" + msTestUserEmail + "\x00" + secret))
 	return c.cmd(`AUTHENTICATE "PLAIN" ` + quoteSieveString(token))
 }
 
@@ -508,12 +507,11 @@ func expectOK(t *testing.T, resp string) string {
 	return resp
 }
 
-func expectNO(t *testing.T, resp string) string {
+func expectNO(t *testing.T, resp string) {
 	t.Helper()
 	if !strings.HasPrefix(resp, "NO") {
 		t.Fatalf("expected NO, got %q", resp)
 	}
-	return resp
 }
 
 // validDoc is a script document inside the bounded grammar (subject contains).
@@ -588,7 +586,7 @@ func TestGreetingAndCapabilityMatrix(t *testing.T) {
 	}
 
 	// After authentication the SASL line disappears too.
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 	lines, final = c.capabilityLines()
 	expectOK(t, final)
 	joined = strings.Join(lines, "\n")
@@ -602,24 +600,6 @@ func TestGreetingAndCapabilityMatrix(t *testing.T) {
 func (c *sieveClient) capabilityLines() ([]string, string) {
 	c.t.Helper()
 	resp := c.cmd("CAPABILITY")
-	if strings.HasPrefix(resp, "OK") || strings.HasPrefix(resp, "NO") {
-		return nil, resp
-	}
-	lines := []string{resp}
-	for {
-		line := c.readLine()
-		if strings.HasPrefix(line, "OK") || strings.HasPrefix(line, "NO") {
-			return lines, line
-		}
-		lines = append(lines, line)
-	}
-}
-
-// listScriptLines sends a zero-argument command and reads its multiline
-// answer (lines before the final OK/NO).
-func (c *sieveClient) listScriptLines(t *testing.T, cmd string) ([]string, string) {
-	t.Helper()
-	resp := c.cmd(cmd)
 	if strings.HasPrefix(resp, "OK") || strings.HasPrefix(resp, "NO") {
 		return nil, resp
 	}
@@ -671,13 +651,13 @@ func TestAuthPlainSuccessFailureAudit(t *testing.T) {
 	c := dialSieve(t, tf.addr)
 
 	// Wrong secret.
-	expectNO(t, c.authPlain("", msTestUserEmail, "wrong-secret"))
+	expectNO(t, c.authPlain("", "wrong-secret"))
 	if n := tf.audit.countOf("managesieve.auth.failure"); n != 1 {
 		t.Fatalf("auth failure events = %d, want 1", n)
 	}
 
 	// The primary account password is never consulted (app-password-only).
-	expectNO(t, c.authPlain("", msTestUserEmail, msTestPrimarySecret))
+	expectNO(t, c.authPlain("", msTestPrimarySecret))
 	if n := tf.audit.countOf("managesieve.auth.failure"); n != 2 {
 		t.Fatalf("auth failure events = %d, want 2", n)
 	}
@@ -686,21 +666,21 @@ func TestAuthPlainSuccessFailureAudit(t *testing.T) {
 	expectNO(t, c.cmd("LISTSCRIPTS"))
 
 	// The app password succeeds.
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 	if n := tf.audit.countOf("managesieve.auth.success"); n != 1 {
 		t.Fatalf("auth success events = %d, want 1", n)
 	}
 	expectOK(t, c.cmd("LISTSCRIPTS"))
 
 	// Already authenticated: a second AUTHENTICATE is refused.
-	expectNO(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectNO(t, c.authPlain("", msTestAppSecret))
 
 	// UNAUTHENTICATE drops back to the non-authenticated state.
 	expectOK(t, c.cmd("UNAUTHENTICATE"))
 	expectNO(t, c.cmd("LISTSCRIPTS"))
 
 	// Re-authentication works (the session slot was released).
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 	expectOK(t, c.cmd("LISTSCRIPTS"))
 }
 
@@ -710,7 +690,7 @@ func TestAuthPlainSuccessFailureAudit(t *testing.T) {
 func TestAuthzidDistinctRefused(t *testing.T) {
 	tf := newFixture(t, false)
 	c := dialSieve(t, tf.addr)
-	expectNO(t, c.authPlain("other@example.test", msTestUserEmail, msTestAppSecret))
+	expectNO(t, c.authPlain("other@example.test", msTestAppSecret))
 	expectNO(t, c.cmd("LISTSCRIPTS"))
 }
 
@@ -744,7 +724,7 @@ func TestAuthRequiresTLSWithCertificate(t *testing.T) {
 	})
 	c := dialSieve(t, tf.addr)
 
-	expectNO(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectNO(t, c.authPlain("", msTestAppSecret))
 	if n := tf.audit.countOf("managesieve.auth.failure"); n != 1 {
 		t.Fatalf("auth failure events = %d, want 1", n)
 	}
@@ -753,7 +733,7 @@ func TestAuthRequiresTLSWithCertificate(t *testing.T) {
 	resp := c.cmd("STARTTLS")
 	expectOK(t, resp)
 	c.upgradeTLS()
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 	expectOK(t, c.cmd("LISTSCRIPTS"))
 
 	// STARTTLS on an already-secured connection is refused.
@@ -766,7 +746,7 @@ func TestAuthRequiresTLSWithCertificate(t *testing.T) {
 func TestPutGetScriptLifecycle(t *testing.T) {
 	tf := newFixture(t, false)
 	c := dialSieve(t, tf.addr)
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 
 	doc := validDoc("INBOX/Finance")
 	expectOK(t, c.putScript("invoices", doc))
@@ -818,7 +798,7 @@ func TestPutGetScriptLifecycle(t *testing.T) {
 func TestSetActiveSemantics(t *testing.T) {
 	tf := newFixture(t, false)
 	c := dialSieve(t, tf.addr)
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 
 	expectOK(t, c.putScript("alpha", validDoc("INBOX/A")))
 	expectOK(t, c.putScript("beta", validDoc("INBOX/B")))
@@ -879,7 +859,7 @@ func TestSetActiveSemantics(t *testing.T) {
 func TestPutScriptDoesNotActivate(t *testing.T) {
 	tf := newFixture(t, false)
 	c := dialSieve(t, tf.addr)
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 
 	expectOK(t, c.putScript("main", validDoc("INBOX/M")))
 	expectOK(t, c.cmd(`SETACTIVE "main"`))
@@ -910,7 +890,7 @@ func TestPutScriptDoesNotActivate(t *testing.T) {
 func TestHaveSpaceNoopUnknownLogout(t *testing.T) {
 	tf := newFixture(t, false)
 	c := dialSieve(t, tf.addr)
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 
 	resp := expectOK(t, c.cmd(`HAVESPACE "any" 1000`))
 	if !strings.Contains(resp, fmt.Sprintf("%d", maxScriptBytes)) {
@@ -941,7 +921,7 @@ func TestRateLimitCloses(t *testing.T) {
 		cfg.CommandRateWindow = 10 * time.Second
 	})
 	c := dialSieve(t, tf.addr)
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 
 	slowDowns := 0
 	closing := false
@@ -975,14 +955,14 @@ func TestSessionCapPerUser(t *testing.T) {
 		cfg.MaxSessionsPerUser = 1
 	})
 	c1 := dialSieve(t, tf.addr)
-	expectOK(t, c1.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c1.authPlain("", msTestAppSecret))
 
 	c2 := dialSieve(t, tf.addr)
-	expectNO(t, c2.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectNO(t, c2.authPlain("", msTestAppSecret))
 
 	// Release c1's slot; c2 authenticates.
 	expectOK(t, c1.cmd("UNAUTHENTICATE"))
-	expectOK(t, c2.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c2.authPlain("", msTestAppSecret))
 	expectOK(t, c2.cmd("LISTSCRIPTS"))
 }
 
@@ -1021,7 +1001,7 @@ func TestPerIPConnectionCap(t *testing.T) {
 func TestUnknownFieldScriptNeverReachesStore(t *testing.T) {
 	tf := newFixture(t, false)
 	c := dialSieve(t, tf.addr)
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 
 	expectNO(t, c.putScript("evil", invalidDoc("unknown_field")))
 	rows := 0
@@ -1044,7 +1024,7 @@ func TestUnknownFieldScriptNeverReachesStore(t *testing.T) {
 func TestScriptDocumentEdges(t *testing.T) {
 	tf := newFixture(t, false)
 	c := dialSieve(t, tf.addr)
-	expectOK(t, c.authPlain("", msTestUserEmail, msTestAppSecret))
+	expectOK(t, c.authPlain("", msTestAppSecret))
 
 	broken := []string{
 		`this is not json`,

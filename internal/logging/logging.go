@@ -231,7 +231,7 @@ func (f *fileSink) pump() {
 			_, _ = f.original.Write(buf[:n])
 			if _, err := f.rotating.Write(buf[:n]); err != nil && !warned {
 				warned = true
-				fmt.Fprintf(f.original, "logging: file sink write failed (%v); continuing on stdout only\n", err)
+				_, _ = fmt.Fprintf(f.original, "logging: file sink write failed (%v); continuing on stdout only\n", err)
 			}
 		}
 		if err != nil {

@@ -334,7 +334,7 @@ func NewSMTPServer(backend *Backend, cfg SMTPConfig) (*smtp.Server, error) {
 	srv.AllowInsecureAuth = true
 	srv.EnableSMTPUTF8 = true
 	if backend != nil {
-		backend.securityPort = cfg.Port  // port attached to security signals
+		backend.securityPort = cfg.Port // port attached to security signals
 		backend.hostname = cfg.Hostname // trace-header `by` clause (SF-13)
 	}
 

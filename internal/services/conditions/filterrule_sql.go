@@ -103,7 +103,7 @@ func ApplyFilterRuleSQL(q *gorm.DB, rules models.FilterRules) *gorm.DB {
 		} else {
 			// Direct column (sanitize: only allow known fields)
 			switch field {
-			case "email", "name", "status":
+			case "email", "name", fieldStatus:
 				column = field
 			default:
 				continue // skip unknown fields
@@ -115,7 +115,7 @@ func ApplyFilterRuleSQL(q *gorm.DB, rules models.FilterRules) *gorm.DB {
 			q = q.Where(fmt.Sprintf("%s = ?", column), val)
 		case "neq":
 			q = q.Where(fmt.Sprintf("%s != ?", column), val)
-		case "contains":
+		case opContains:
 			q = q.Where(fmt.Sprintf("%s ILIKE ?", column), fmt.Sprintf("%%%v%%", val))
 		case "starts_with":
 			q = q.Where(fmt.Sprintf("%s ILIKE ?", column), fmt.Sprintf("%v%%", val))

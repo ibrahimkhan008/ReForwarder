@@ -192,13 +192,13 @@ func (n *ChangeNotifier) Subscribe(ctx context.Context, folderID uint) (<-chan C
 	}
 	id, ch := n.hub.add(folderID)
 	if n.pub != nil {
-		n.redisSubscribe(ctx, folderID)
+		n.redisSubscribe(ctx)
 	}
 	var once sync.Once
 	return ch, func() {
 		once.Do(func() {
 			if n.hub.remove(folderID, id) && n.pub != nil {
-				n.redisUnsubscribe(folderID)
+				n.redisUnsubscribe()
 			}
 		})
 	}
@@ -207,7 +207,7 @@ func (n *ChangeNotifier) Subscribe(ctx context.Context, folderID uint) (<-chan C
 // redisSubscribe adds the folder to the process-wide pub/sub connection,
 // opening it and starting the reader on first use (same lazy shape as
 // realtime.redisBus).
-func (n *ChangeNotifier) redisSubscribe(ctx context.Context, folderID uint) {
+func (n *ChangeNotifier) redisSubscribe(ctx context.Context) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.ps == nil {
@@ -222,7 +222,7 @@ func (n *ChangeNotifier) redisSubscribe(ctx context.Context, folderID uint) {
 	}
 }
 
-func (n *ChangeNotifier) redisUnsubscribe(folderID uint) {
+func (n *ChangeNotifier) redisUnsubscribe() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.ps == nil {

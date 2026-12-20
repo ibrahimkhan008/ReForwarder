@@ -990,7 +990,7 @@ func InitRoutes(app *okapi.Okapi, db *gorm.DB, redisClient *redis.Client, cfg *c
 		// SF-89: when Web Push is enabled, published dashboard message events
 		// also fan out to workspace members' browsers; otherwise the plain
 		// Redis bus serves the SSE stream only.
-		messageBus := realtime.Bus(realtime.NewRedis(redisClient))
+		messageBus := realtime.NewRedis(redisClient)
 		if pushService != nil {
 			messageBus = webpush.NewFanout(messageBus, pushService, pushRepo)
 		}

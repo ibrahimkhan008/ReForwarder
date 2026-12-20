@@ -61,7 +61,7 @@ type TransportPolicyListRequest struct {
 }
 
 type TransportPolicyCreateRequest struct {
-	ID int `param:"id" doc:"Domain ID; the workspace's own"`
+	ID   int `param:"id" doc:"Domain ID; the workspace's own"`
 	Body struct {
 		Name           string              `json:"name" required:"true" minLength:"1" maxLength:"255" doc:"Policy name"`
 		Priority       int                 `json:"priority" doc:"Evaluation order (lower first); first match wins"`
@@ -80,16 +80,16 @@ type TransportPolicyPatchRequest struct {
 	ID   int `param:"id" doc:"Domain ID; the workspace's own"`
 	PID  int `param:"pid" doc:"Policy ID"`
 	Body struct {
-		Name           *string             `json:"name" maxLength:"255"`
-		Priority       *int                `json:"priority"`
-		Enabled        *bool               `json:"enabled"`
+		Name           *string              `json:"name" maxLength:"255"`
+		Priority       *int                 `json:"priority"`
+		Enabled        *bool                `json:"enabled"`
 		Conditions     *[]models.FilterRule `json:"conditions"`
-		Reject         *bool               `json:"reject"`
-		RejectReason   *string             `json:"reject_reason" maxLength:"255"`
-		BindIP         *string             `json:"bind_ip"`
-		MsgRatePerMin  *int                `json:"msg_rate_per_min"`
-		MaxMessageSize *int64              `json:"max_message_size"`
-		HourlyBudget   *int                `json:"hourly_budget"`
+		Reject         *bool                `json:"reject"`
+		RejectReason   *string              `json:"reject_reason" maxLength:"255"`
+		BindIP         *string              `json:"bind_ip"`
+		MsgRatePerMin  *int                 `json:"msg_rate_per_min"`
+		MaxMessageSize *int64               `json:"max_message_size"`
+		HourlyBudget   *int                 `json:"hourly_budget"`
 	} `json:"body"`
 }
 

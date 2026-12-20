@@ -22,7 +22,6 @@ package imap
 import (
 	"bufio"
 	"context"
-	"io"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -30,6 +29,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"os"
@@ -117,17 +117,16 @@ func (a *auditRecord) count(action string) int {
 // imapEnv is one fully wired test deployment: mailstore + mailauth + IMAP
 // server on an in-process listener.
 type imapEnv struct {
-	t        *testing.T
-	db       *gorm.DB
-	store    *mailstore.Service
-	server   *Server
-	addr     string
-	user     *models.User
-	appPass  string
-	mailbox  *models.Mailbox
-	inbox    *models.MailFolder
-	audits   *auditRecord
-	cleanup  func()
+	t       *testing.T
+	db      *gorm.DB
+	store   *mailstore.Service
+	server  *Server
+	addr    string
+	user    *models.User
+	appPass string
+	mailbox *models.Mailbox
+	inbox   *models.MailFolder
+	audits  *auditRecord
 }
 
 // newIMAPEnv builds the env with default (strict-TLS) config.
@@ -236,7 +235,7 @@ func newIMAPEnvWith(t *testing.T, cfg Config) *imapEnv {
 
 // appendMessage files one message through the store directly (helper for
 // seeding before a session connects).
-func (env *imapEnv) appendMessage(subject, from string, raw string) *mailstore.AppendResult {
+func (env *imapEnv) appendMessage(subject string, raw string) *mailstore.AppendResult {
 	env.t.Helper()
 	res, err := env.store.Append(context.Background(), env.user.ID, 0, mailstore.AppendIn{
 		MailboxID: env.mailbox.ID,
@@ -413,9 +412,9 @@ func (c *imapClient) login(env *imapEnv) {
 }
 
 // appendLiteral performs an APPEND with a synchronizing literal.
-func (c *imapClient) appendLiteral(tag, mailbox, flags, msg string) string {
+func (c *imapClient) appendLiteral(tag, flags, msg string) string {
 	c.t.Helper()
-	c.send("%s APPEND %s%s {%d}", tag, mailbox, flags, len(msg))
+	c.send("%s APPEND INBOX%s {%d}", tag, flags, len(msg))
 	if l := c.line(); !strings.HasPrefix(l, "+") {
 		c.t.Fatalf("expected literal continuation, got %q", l)
 	}
@@ -456,19 +455,6 @@ func selfSignedCert(t *testing.T) tls.Certificate {
 		t.Fatalf("self-signed cert: %v", err)
 	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
-}
-
-// TLSUpgrade dials with tls.Config (for the implicit-TLS listener tests).
-func dialTLS(t *testing.T, addr string) *imapClient {
-	t.Helper()
-	conn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true}) // test-only: self-signed trust
-	if err != nil {
-		t.Fatalf("tls dial: %v", err)
-	}
-	t.Cleanup(func() { _ = conn.Close() })
-	c := &imapClient{t: t, conn: conn, br: bufio.NewReader(conn)}
-	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
-	return c
 }
 
 // starttls performs the client side of the STARTTLS upgrade over the plain

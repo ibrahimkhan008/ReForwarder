@@ -62,7 +62,7 @@ func (s *Service) SaveDraft(ctx context.Context, userID, workspaceID uint, in Me
 	if err != nil {
 		return nil, err
 	}
-	mb, err := s.resolveMailbox(ctx, userID, workspaceID, in)
+	mb, err := s.resolveMailbox(userID, workspaceID, in)
 	if err != nil {
 		return nil, err
 	}

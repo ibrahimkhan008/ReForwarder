@@ -60,14 +60,14 @@ func NewIPPoolHandler(
 // IPoolWire is the wire shape of one pool with its members. IPs are
 // configuration data the operator manages; no credentials are involved.
 type IPoolWire struct {
-	ID           uint             `json:"id"`
-	WorkspaceID  *uint            `json:"workspace_id,omitempty"`
-	Scope        string           `json:"scope"`
-	Name         string           `json:"name"`
-	Description  string           `json:"description"`
-	Strategy     string           `json:"strategy"`
+	ID           uint              `json:"id"`
+	WorkspaceID  *uint             `json:"workspace_id,omitempty"`
+	Scope        string            `json:"scope"`
+	Name         string            `json:"name"`
+	Description  string            `json:"description"`
+	Strategy     string            `json:"strategy"`
 	Members      []IPoolMemberWire `json:"members"`
-	DomainsUsing int64            `json:"domains_using"`
+	DomainsUsing int64             `json:"domains_using"`
 }
 
 // IPoolMemberWire is one member IP of a pool.
@@ -532,7 +532,7 @@ func (h *IPPoolHandler) AdminIPReputation(c *okapi.Context, req *AdminIPReputati
 	if err != nil {
 		return c.AbortInternalServerError("failed to load reputation rollups", err)
 	}
-	return ok(c, aggregateIPRollups(ip, rows))
+	return ok(c, aggregateIPRollups(rows))
 }
 
 // ---------- shared helpers ----------
@@ -600,7 +600,7 @@ type IPReputationAdminView struct {
 // domain) aggregates with rates + grade (mirrors the domain report math):
 // transport counters come from the IP's own rows; recipient events (incl.
 // sent) come from the domain-wide row (IP "") of the same workspace+domain.
-func aggregateIPRollups(ip string, rows []models.IPReputationRollup) []IPReputationAdminView {
+func aggregateIPRollups(rows []models.IPReputationRollup) []IPReputationAdminView {
 	type key struct {
 		ws     string
 		domain string

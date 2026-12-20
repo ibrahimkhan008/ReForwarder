@@ -392,12 +392,12 @@ func quGorm(t *testing.T, state *raState) *gorm.DB {
 
 // quSetRouteEnabled flips a seeded route's enabled flag (release tests change
 // routing between ingest and release).
-func (s *raState) quSetRouteEnabled(id uint, enabled bool) {
+func (s *raState) quSetRouteEnabled() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, row := range s.table["inbound_routes"] {
-		if row["id"] == int64(id) {
-			row["enabled"] = enabled
+		if row["id"] == int64(4) {
+			row["enabled"] = false
 		}
 	}
 }
@@ -457,7 +457,7 @@ type quFixture struct {
 func quNewFixture(t *testing.T, routes ...models.InboundRoute) *quFixture {
 	t.Helper()
 	state := newRaState()
-	state.addDomain(1, 7, raWs(3), "routed.test", true)
+	state.addDomain(1, 7, raWs(3), "routed.test")
 	for _, r := range routes {
 		state.addRoute(r.ID, 1, 7, raWs(3), r.Pattern, r.Action, r.Priority, r.Enabled)
 	}
@@ -493,11 +493,12 @@ func quNewFixture(t *testing.T, routes ...models.InboundRoute) *quFixture {
 	return f
 }
 
-// quIngestRaw ingests the fixture message for recipient on the SMTP path.
-func (f *quFixture) quIngestRaw(t *testing.T, recipient string) (*models.InboundEmail, error) {
+// quIngestRaw ingests the fixture message for the routed-test recipient on
+// the SMTP path.
+func (f *quFixture) quIngestRaw(t *testing.T) (*models.InboundEmail, error) {
 	t.Helper()
 	return f.svc.IngestRaw(context.Background(), []byte(raFixtureRaw), "alice@example.test",
-		[]string{recipient}, models.InboundSourceSMTP, "192.0.2.10")
+		[]string{"user@routed.test"}, models.InboundSourceSMTP, "192.0.2.10")
 }
 
 // quPendingRow fetches the single quarantine row in the fake (or fails).
@@ -519,7 +520,7 @@ func (f *quFixture) quPendingRow(t *testing.T) map[string]driver.Value {
 func TestQuarantineRoutePersistsPendingRecordViaSeam(t *testing.T) {
 	f := quNewFixture(t, route(4, "user@routed.test", models.InboundRouteActionQuarantine, 10, true))
 
-	rec, err := f.quIngestRaw(t, "user@routed.test")
+	rec, err := f.quIngestRaw(t)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
@@ -571,7 +572,7 @@ func TestQuarantineRoutePersistsPendingRecordViaSeam(t *testing.T) {
 func TestQuarantineStoreIdempotentPerPendingMessage(t *testing.T) {
 	f := quNewFixture(t, route(4, "user@routed.test", models.InboundRouteActionQuarantine, 10, true))
 
-	rec, err := f.quIngestRaw(t, "user@routed.test")
+	rec, err := f.quIngestRaw(t)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
@@ -592,14 +593,14 @@ func TestQuarantineStoreIdempotentPerPendingMessage(t *testing.T) {
 // A second release attempt is rejected — a disposition is taken once.
 func TestQuarantineReleaseReRoutesToDeliverAndMarksReleased(t *testing.T) {
 	f := quNewFixture(t, route(4, "user@routed.test", models.InboundRouteActionQuarantine, 10, true))
-	rec, err := f.quIngestRaw(t, "user@routed.test")
+	rec, err := f.quIngestRaw(t)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
 	quRowID := int(f.quPendingRow(t)["id"].(int64))
 
 	// Routing changed while the message was held: quarantine off, deliver on.
-	f.state.quSetRouteEnabled(4, false)
+	f.state.quSetRouteEnabled()
 	f.state.addRoute(5, 1, 7, raWs(3), "user@routed.test", models.InboundRouteActionDeliver, 10, true)
 
 	row, err := f.qsvc.Release(context.Background(), quScope, uint(quRowID), 99)
@@ -654,12 +655,12 @@ func TestQuarantineReleaseReRoutesToDeliverAndMarksReleased(t *testing.T) {
 // task queue receives the row — the same post-ingest action path as ingest.
 func TestQuarantineReleaseReRoutesToForwardQueuesTask(t *testing.T) {
 	f := quNewFixture(t, route(4, "user@routed.test", models.InboundRouteActionQuarantine, 10, true))
-	if _, err := f.quIngestRaw(t, "user@routed.test"); err != nil {
+	if _, err := f.quIngestRaw(t); err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
 	quRowID := int(f.quPendingRow(t)["id"].(int64))
 
-	f.state.quSetRouteEnabled(4, false)
+	f.state.quSetRouteEnabled()
 	f.state.addRoute(5, 1, 7, raWs(3), "user@routed.test", models.InboundRouteActionForward, 10, true)
 	f.state.setRouteTarget(5, "dest@elsewhere.test")
 
@@ -686,13 +687,13 @@ func TestQuarantineReleaseReRoutesToForwardQueuesTask(t *testing.T) {
 // stays released, the hold survives, and parsing stays skipped.
 func TestQuarantineReleaseToQuarantineRouteReHoldsMessage(t *testing.T) {
 	f := quNewFixture(t, route(4, "user@routed.test", models.InboundRouteActionQuarantine, 10, true))
-	rec, err := f.quIngestRaw(t, "user@routed.test")
+	rec, err := f.quIngestRaw(t)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
 	quRowID := int(f.quPendingRow(t)["id"].(int64))
 
-	f.state.quSetRouteEnabled(4, false)
+	f.state.quSetRouteEnabled()
 	f.state.addRoute(6, 1, 7, raWs(3), "user@routed.test", models.InboundRouteActionQuarantine, 10, true)
 
 	if _, err := f.qsvc.Release(context.Background(), quScope, uint(quRowID), 99); err != nil {
@@ -717,12 +718,12 @@ func TestQuarantineReleaseToQuarantineRouteReHoldsMessage(t *testing.T) {
 // catch-all) resolves on the verified domain, the hold stands untouched.
 func TestQuarantineReleaseFailsClosedWithoutRoute(t *testing.T) {
 	f := quNewFixture(t, route(4, "user@routed.test", models.InboundRouteActionQuarantine, 10, true))
-	rec, err := f.quIngestRaw(t, "user@routed.test")
+	rec, err := f.quIngestRaw(t)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
 	quRowID := int(f.quPendingRow(t)["id"].(int64))
-	f.state.quSetRouteEnabled(4, false) // no enabled route remains
+	f.state.quSetRouteEnabled() // no enabled route remains
 
 	if _, err := f.qsvc.Release(context.Background(), quScope, uint(quRowID), 99); !errors.Is(err, ErrNoRoute) {
 		t.Fatalf("release err = %v, want ErrNoRoute (fail closed)", err)
@@ -747,7 +748,7 @@ func TestQuarantineReleaseFailsClosedWithoutRoute(t *testing.T) {
 // domains — applies at release too.
 func TestQuarantineReleaseFailsWhenDomainUnverified(t *testing.T) {
 	f := quNewFixture(t, route(4, "user@routed.test", models.InboundRouteActionQuarantine, 10, true))
-	rec, err := f.quIngestRaw(t, "user@routed.test")
+	rec, err := f.quIngestRaw(t)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
@@ -774,7 +775,7 @@ func TestQuarantineReleaseFailsWhenDomainUnverified(t *testing.T) {
 // disposition is final.
 func TestQuarantineDeleteIsPermanentAndAudited(t *testing.T) {
 	f := quNewFixture(t, route(4, "user@routed.test", models.InboundRouteActionQuarantine, 10, true))
-	rec, err := f.quIngestRaw(t, "user@routed.test")
+	rec, err := f.quIngestRaw(t)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
@@ -842,7 +843,7 @@ func TestQuarantineDeleteIsPermanentAndAudited(t *testing.T) {
 // cross-workspace calls answer "not found", never the row.
 func TestQuarantineRecordsAreWorkspaceIsolated(t *testing.T) {
 	f := quNewFixture(t, route(4, "user@routed.test", models.InboundRouteActionQuarantine, 10, true))
-	if _, err := f.quIngestRaw(t, "user@routed.test"); err != nil {
+	if _, err := f.quIngestRaw(t); err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
 	quRowID := uint(f.quPendingRow(t)["id"].(int64))

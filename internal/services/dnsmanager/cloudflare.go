@@ -109,7 +109,7 @@ func (p *CloudflareProvider) doJSON(ctx context.Context, method, path string, bo
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, fmt.Errorf("%w: reading response: %v", ErrProviderUnavailable, err)
@@ -225,7 +225,7 @@ func (p *CloudflareProvider) PublishRecordSet(ctx context.Context, zone string, 
 			"type":    spec.Type,
 			"name":    spec.Name,
 			"content": spec.Value,
-			"ttl":     ttlOr(spec.TTL, 300),
+			"ttl":     ttlOr(spec.TTL),
 		}
 		if spec.Type == "MX" {
 			payload["priority"] = mxPriorityOr(spec.Priority)
@@ -295,11 +295,11 @@ func (p *CloudflareProvider) DeleteRecord(ctx context.Context, zone string, rec 
 	return nil // nothing matching — deletion is idempotent
 }
 
-func ttlOr(ttl, def int) int {
+func ttlOr(ttl int) int {
 	if ttl > 0 {
 		return ttl
 	}
-	return def
+	return 300
 }
 
 func mxPriorityOr(p int) int {

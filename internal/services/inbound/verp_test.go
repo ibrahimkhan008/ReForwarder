@@ -141,10 +141,10 @@ func TestVerpSignatureBindsHost(t *testing.T) {
 // Feature off (nil codec or missing config): every operation is inert.
 func TestVerpDisabledIsInert(t *testing.T) {
 	cases := map[string]*Verp{
-		"nil codec":        nil,
-		"no subdomain":     NewVerp(VerpConfig{Secret: verpTestSecret}),
-		"no secret":        NewVerp(VerpConfig{Subdomain: "bounce"}),
-		"empty subdomain":  NewVerp(VerpConfig{Subdomain: "  ", Secret: verpTestSecret}),
+		"nil codec":       nil,
+		"no subdomain":    NewVerp(VerpConfig{Secret: verpTestSecret}),
+		"no secret":       NewVerp(VerpConfig{Subdomain: "bounce"}),
+		"empty subdomain": NewVerp(VerpConfig{Subdomain: "  ", Secret: verpTestSecret}),
 	}
 	for name, v := range cases {
 		if v.Enabled() {

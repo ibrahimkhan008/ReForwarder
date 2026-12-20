@@ -87,7 +87,7 @@ type MailGroupCreateRequest struct {
 }
 
 type MailGroupPatchRequest struct {
-	ID int `param:"id"`
+	ID   int `param:"id"`
 	Body struct {
 		MemberMailboxes []uint `json:"member_mailboxes" required:"true" doc:"The full replacement member list (mailbox IDs, the session user's own)"`
 	} `json:"body"`
@@ -113,11 +113,11 @@ type MailGroupMemberResponse struct {
 }
 
 type MailGroupResponse struct {
-	ID          uint                      `json:"id"`
-	MailboxID   uint                      `json:"mailbox_id"`
-	Address     string                    `json:"address"`
-	Members     []MailGroupMemberResponse `json:"members"`
-	CreatedAt   string                    `json:"created_at"`
+	ID        uint                      `json:"id"`
+	MailboxID uint                      `json:"mailbox_id"`
+	Address   string                    `json:"address"`
+	Members   []MailGroupMemberResponse `json:"members"`
+	CreatedAt string                    `json:"created_at"`
 }
 
 // ─── Shared validation ───────────────────────────────────────────────────────

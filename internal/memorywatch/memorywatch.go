@@ -65,7 +65,7 @@ func Start(ctx context.Context, budgetMB int, sampleEvery time.Duration) *Watchd
 		// HeapAlloc without a forced GC: allocated-but-not-yet-collected
 		// garbage counts, which is exactly the transient burst the
 		// backpressure exists for.
-		heapBytes:   func() uint64 { var m runtime.MemStats; runtime.ReadMemStats(&m); return m.HeapAlloc },
+		heapBytes: func() uint64 { var m runtime.MemStats; runtime.ReadMemStats(&m); return m.HeapAlloc },
 	}
 	go w.loop(ctx, sampleEvery)
 	return w

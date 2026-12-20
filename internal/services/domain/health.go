@@ -26,8 +26,8 @@ import (
 	"time"
 
 	"github.com/goposta/posta/internal/models"
-	"github.com/goposta/posta/internal/storage/repositories"
 	"github.com/goposta/posta/internal/services/reputation"
+	"github.com/goposta/posta/internal/storage/repositories"
 	"gorm.io/gorm"
 )
 
@@ -358,15 +358,15 @@ func (s *HealthService) ptrGuidance(d *models.Domain) *PTRGuidance {
 	target := s.ehloTarget(d)
 	if bindIP == "" {
 		return &PTRGuidance{
-			Match: PTRMatchUnbound,
+			Match:    PTRMatchUnbound,
 			Guidance: fmt.Sprintf("Direct delivery for %s has no outbound bind IP set. Configure one and publish a PTR (reverse DNS) record pointing that IP at your EHLO hostname (%s); major receivers weigh the PTR/forward-confirmation heavily for direct senders.", d.Domain, target),
 		}
 	}
 	names, err := s.lookupPTR(bindIP)
 	if err != nil || len(names) == 0 {
 		return &PTRGuidance{
-			BoundIP: bindIP,
-			Match:   PTRMatchMissing,
+			BoundIP:  bindIP,
+			Match:    PTRMatchMissing,
 			Guidance: fmt.Sprintf("The outbound bind IP %s resolves to no PTR (reverse DNS) record. Publish one pointing at your EHLO hostname (%s); without it, direct mail from %s is likely to be deferred or rejected by major receivers.", bindIP, target, d.Domain),
 		}
 	}

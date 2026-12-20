@@ -61,7 +61,7 @@ type fnDrv struct{}
 
 func (fnDrv) Open(string) (driver.Conn, error) { return nil, errors.New("use sql.OpenDB") }
 
-func (c fnConnector) Connect(context.Context) (driver.Conn, error) { return fnConn{c.state}, nil }
+func (c fnConnector) Connect(context.Context) (driver.Conn, error) { return fnConn(c), nil }
 func (c fnConnector) Driver() driver.Driver                        { return fnDrv{} }
 
 func (c fnConn) Prepare(query string) (driver.Stmt, error) { return fnStmt{c}, nil }
@@ -172,8 +172,8 @@ func TestFanoutPublishesWorkspaceEventsToPushSubscriptions(t *testing.T) {
 	fan := NewFanout(realtime.NewMemory(), svc, repo)
 
 	// A message event reaches the push service; an email event does not.
-	fan.Publish(context.Background(), realtime.Event{Type: "message.replied", WorkspaceID: 3, Topic: "ws:3"})
-	fan.Publish(context.Background(), realtime.Event{Type: "email.sent", WorkspaceID: 3, Topic: "ws:3"})
+	_ = fan.Publish(context.Background(), realtime.Event{Type: "message.replied", WorkspaceID: 3, Topic: "ws:3"})
+	_ = fan.Publish(context.Background(), realtime.Event{Type: "email.sent", WorkspaceID: 3, Topic: "ws:3"})
 
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {

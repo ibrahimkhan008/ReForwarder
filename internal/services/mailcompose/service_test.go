@@ -37,9 +37,9 @@ import (
 
 func cleanScanner() *fakeScanner { return &fakeScanner{enabled: true} }
 
-func stage(t *testing.T, svc *Service, userID uint, name, content string) AttachmentRef {
+func stage(t *testing.T, svc *Service, name, content string) AttachmentRef {
 	t.Helper()
-	row, err := svc.UploadAttachment(context.Background(), userID, 0, name, "application/pdf", []byte(content))
+	row, err := svc.UploadAttachment(context.Background(), 7, 0, name, "application/pdf", []byte(content))
 	if err != nil {
 		t.Fatalf("stage %q: %v", name, err)
 	}
@@ -52,11 +52,11 @@ func stage(t *testing.T, svc *Service, userID uint, name, content string) Attach
 // minted identity (Message-ID + the X-Posta-Email-Uuid linkage).
 func TestSendStoresSentCopyAndEnqueuesOutbound(t *testing.T) {
 	store := newFakeMailstore()
-	mb := store.seedMailbox(7, 0, "ada@example.test", 0)
+	mb := store.seedMailbox(7, "ada@example.test", 0)
 	sender := &fakeSender{}
 	svc := newTestService(store, sender, cleanScanner(), newMemStaging(), newFakeDelivery())
 
-	ref := stage(t, svc, 7, "notes.pdf", "pdf-bytes-1")
+	ref := stage(t, svc, "notes.pdf", "pdf-bytes-1")
 	res, err := svc.Send(context.Background(), 7, 0, MessageInput{
 		MailboxID:   mb.ID,
 		From:        "Ada <ada@example.test>",
@@ -140,7 +140,7 @@ func TestSendStoresSentCopyAndEnqueuesOutbound(t *testing.T) {
 // because staging only accepts clean uploads, the gate is the single entry.
 func TestSendRefusesUnstagedAttachment(t *testing.T) {
 	store := newFakeMailstore()
-	mb := store.seedMailbox(7, 0, "ada@example.test", 0)
+	mb := store.seedMailbox(7, "ada@example.test", 0)
 	sender := &fakeSender{}
 	staging := newMemStaging()
 	svc := newTestService(store, sender, cleanScanner(), staging, newFakeDelivery())
@@ -181,8 +181,8 @@ func TestUploadAttachmentInfectedRefusedWithSignature(t *testing.T) {
 	if infected.Signature != "Eicar-Signature" {
 		t.Errorf("signature = %q, want Eicar-Signature", infected.Signature)
 	}
-	if staging.count(7) != 0 {
-		t.Errorf("infected upload staged %d rows, want 0", staging.count(7))
+	if staging.count() != 0 {
+		t.Errorf("infected upload staged %d rows, want 0", staging.count())
 	}
 	for hash := range store.refs {
 		if store.refs[hash] != 0 {
@@ -235,7 +235,7 @@ func TestUploadAttachmentScannerUnavailableFailOpen(t *testing.T) {
 // enters the pipeline (ask item 5 — quota refusal).
 func TestSendQuotaRefusalPreventsOutbound(t *testing.T) {
 	store := newFakeMailstore()
-	mb := store.seedMailbox(7, 0, "ada@example.test", 1024)
+	mb := store.seedMailbox(7, "ada@example.test", 1024)
 	store.appendErr = &mailstore.QuotaError{
 		MailboxID: mb.ID, Scope: mailstore.QuotaScopeMailboxBytes,
 		Used: 1024, Incoming: 40, Limit: 1024,
@@ -243,7 +243,7 @@ func TestSendQuotaRefusalPreventsOutbound(t *testing.T) {
 	sender := &fakeSender{}
 	staging := newMemStaging()
 	svc := newTestService(store, sender, cleanScanner(), staging, newFakeDelivery())
-	ref := stage(t, svc, 7, "notes.txt", "tiny")
+	ref := stage(t, svc, "notes.txt", "tiny")
 
 	_, err := svc.Send(context.Background(), 7, 0, MessageInput{
 		MailboxID: mb.ID, From: "ada@example.test", To: []string{"bob@external.test"},
@@ -259,8 +259,8 @@ func TestSendQuotaRefusalPreventsOutbound(t *testing.T) {
 	if sender.calls() != 0 {
 		t.Errorf("quota-refused send entered the outbound pipeline %d time(s)", sender.calls())
 	}
-	if staging.count(7) != 1 {
-		t.Errorf("staging rows = %d, want 1 (kept so the user can retry)", staging.count(7))
+	if staging.count() != 1 {
+		t.Errorf("staging rows = %d, want 1 (kept so the user can retry)", staging.count())
 	}
 }
 
@@ -269,14 +269,14 @@ func TestSendQuotaRefusalPreventsOutbound(t *testing.T) {
 // deleted, Sent copy filed).
 func TestDraftLifecycle(t *testing.T) {
 	store := newFakeMailstore()
-	mb := store.seedMailbox(7, 0, "ada@example.test", 0)
+	mb := store.seedMailbox(7, "ada@example.test", 0)
 	sender := &fakeSender{}
 	staging := newMemStaging()
 	svc := newTestService(store, sender, cleanScanner(), staging, newFakeDelivery())
 	ctx := context.Background()
 
 	// Create.
-	ref := stage(t, svc, 7, "deck.pdf", "deck-bytes")
+	ref := stage(t, svc, "deck.pdf", "deck-bytes")
 	draft, err := svc.SaveDraft(ctx, 7, 0, MessageInput{
 		MailboxID: mb.ID, From: "ada@example.test", To: []string{"bob@external.test"},
 		Subject: "Draft one", Text: "work in progress", Attachments: []AttachmentRef{ref},
@@ -314,8 +314,8 @@ func TestDraftLifecycle(t *testing.T) {
 	if store.uidExists(drafts.ID, draft.UID) {
 		t.Error("old draft revision survived the replace")
 	}
-	if staging.count(7) != 1 {
-		t.Errorf("staging rows after update = %d, want 1 (rows survive draft edits)", staging.count(7))
+	if staging.count() != 1 {
+		t.Errorf("staging rows after update = %d, want 1 (rows survive draft edits)", staging.count())
 	}
 
 	// Send-from-draft: content comes from the STORED draft.
@@ -346,8 +346,8 @@ func TestDraftLifecycle(t *testing.T) {
 	if store.appends[2].Folder != "Sent" {
 		t.Errorf("send-from-draft filed the copy in %q, want Sent", store.appends[2].Folder)
 	}
-	if staging.count(7) != 0 {
-		t.Errorf("staging rows after accepted send = %d, want 0", staging.count(7))
+	if staging.count() != 0 {
+		t.Errorf("staging rows after accepted send = %d, want 0", staging.count())
 	}
 	_ = res
 }
@@ -356,7 +356,7 @@ func TestDraftLifecycle(t *testing.T) {
 // draft intact — deletion happens only on acceptance.
 func TestSendDraftRefusalKeepsDraft(t *testing.T) {
 	store := newFakeMailstore()
-	mb := store.seedMailbox(7, 0, "ada@example.test", 0)
+	mb := store.seedMailbox(7, "ada@example.test", 0)
 	sender := &fakeSender{err: errors.New("pipeline down")}
 	svc := newTestService(store, sender, cleanScanner(), newMemStaging(), newFakeDelivery())
 	ctx := context.Background()
@@ -381,7 +381,7 @@ func TestSendDraftRefusalKeepsDraft(t *testing.T) {
 // (minus the mailbox's own address) and forward.
 func TestReplyFrameShape(t *testing.T) {
 	store := newFakeMailstore()
-	mb := store.seedMailbox(7, 0, "ada@example.test", 0)
+	mb := store.seedMailbox(7, "ada@example.test", 0)
 	svc := newTestService(store, &fakeSender{}, cleanScanner(), newMemStaging(), newFakeDelivery())
 
 	// Seed the original message in the mailbox's INBOX via a direct append.
@@ -448,7 +448,7 @@ func TestReplyFrameShape(t *testing.T) {
 // header keys the email_events timeline (ask item 1's delivery-status clause).
 func TestDeliveryStatusSurfacesOutboundTimeline(t *testing.T) {
 	store := newFakeMailstore()
-	mb := store.seedMailbox(7, 0, "ada@example.test", 0)
+	mb := store.seedMailbox(7, "ada@example.test", 0)
 	sender := &fakeSender{}
 	delivery := newFakeDelivery()
 	svc := newTestService(store, sender, cleanScanner(), newMemStaging(), delivery)
@@ -500,8 +500,8 @@ func TestDeliveryStatusSurfacesOutboundTimeline(t *testing.T) {
 // staging owner, delivery status by the Email row's owner.
 func TestComposeIsolationBetweenUsers(t *testing.T) {
 	store := newFakeMailstore()
-	mbA := store.seedMailbox(7, 0, "ada@example.test", 0)
-	mbB := store.seedMailbox(8, 0, "bob@example.test", 0)
+	mbA := store.seedMailbox(7, "ada@example.test", 0)
+	mbB := store.seedMailbox(8, "bob@example.test", 0)
 	sender := &fakeSender{}
 	staging := newMemStaging()
 	delivery := newFakeDelivery()
@@ -509,7 +509,7 @@ func TestComposeIsolationBetweenUsers(t *testing.T) {
 	ctx := context.Background()
 
 	// A stages a ref and saves a draft.
-	ref := stage(t, svc, 7, "private.txt", "ada-private-content")
+	ref := stage(t, svc, "private.txt", "ada-private-content")
 	draft, err := svc.SaveDraft(ctx, 7, 0, MessageInput{
 		MailboxID: mbA.ID, From: "ada@example.test", To: []string{"x@y.test"},
 		Subject: "A's draft", Text: "secret-ish", Attachments: []AttachmentRef{ref},
@@ -622,8 +622,8 @@ func TestUploadDedupsIdenticalContent(t *testing.T) {
 	if a.BlobHash != b.BlobHash {
 		t.Fatalf("identical content hashed differently: %s vs %s", a.BlobHash, b.BlobHash)
 	}
-	if staging.count(7) != 1 {
-		t.Errorf("staging rows = %d, want 1", staging.count(7))
+	if staging.count() != 1 {
+		t.Errorf("staging rows = %d, want 1", staging.count())
 	}
 	if b.Name != "b.pdf" {
 		t.Errorf("re-upload did not refresh metadata: name=%q", b.Name)

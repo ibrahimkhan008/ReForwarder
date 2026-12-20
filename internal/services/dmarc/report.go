@@ -70,13 +70,13 @@ func BuildRecordAggregates(policy *verify.DMARCPolicy, headerFrom string, rows [
 	byKey := map[string]*RecordAggregate{}
 	var order []string
 	for _, r := range rows {
-		dkimEval := "fail"
-		if r.DKIMResult == "pass" && verify.Aligns(r.DKIMDomain, headerFrom, policy.ADKIM) {
-			dkimEval = "pass"
+		dkimEval := verdictFail
+		if r.DKIMResult == verdictPass && verify.Aligns(r.DKIMDomain, headerFrom, policy.ADKIM) {
+			dkimEval = verdictPass
 		}
-		spfEval := "fail"
-		if r.SPFResult == "pass" && verify.Aligns(r.SPFDomain, headerFrom, policy.ASPF) {
-			spfEval = "pass"
+		spfEval := verdictFail
+		if r.SPFResult == verdictPass && verify.Aligns(r.SPFDomain, headerFrom, policy.ASPF) {
+			spfEval = verdictPass
 		}
 		key := strings.Join([]string{r.ClientIP, r.Disposition, dkimEval, spfEval,
 			r.DKIMDomain, r.DKIMSelector, r.SPFDomain}, "|")

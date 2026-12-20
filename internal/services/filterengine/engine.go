@@ -51,28 +51,13 @@ const (
 // facts that do not exist at mailbox delivery: helo/authenticated_as are
 // SMTP-session facts; message_size is known and useful).
 const (
-	FactSubject    = "subject"
-	FactFrom       = "from"
-	FactTextBody   = "text_body"
-	FactHTMLBody   = "html_body"
-	FactRecipients = "recipients"
+	FactSubject     = "subject"
+	FactFrom        = "from"
+	FactTextBody    = "text_body"
+	FactHTMLBody    = "html_body"
+	FactRecipients  = "recipients"
 	FactMessageSize = "message_size"
 )
-
-var validFields = map[string]bool{
-	FactSubject:     true,
-	FactFrom:        true,
-	FactTextBody:    true,
-	FactHTMLBody:    true,
-	FactRecipients:  true,
-	FactMessageSize: true,
-}
-
-var validOperators = map[string]bool{
-	"equals": true, "not_equals": true, "contains": true,
-	"starts_with": true, "ends_with": true,
-	"greater_than": true, "less_than": true,
-}
 
 var validActionTypes = map[string]bool{
 	ActionFileInto: true, ActionRedirect: true,
@@ -160,7 +145,7 @@ func ValidateScript(ruleSet []models.FilterRule, actions []ScriptAction) error {
 			if target == "" || len(target) > 255 {
 				return fmt.Errorf("filterengine: action %d (%s) requires a target of 1..255 characters", i, a.Type)
 			}
-			if a.Type == ActionRedirect && (strings.Contains(target, "@") == false ||
+			if a.Type == ActionRedirect && (!strings.Contains(target, "@") ||
 				strings.Count(target, "@") != 1) {
 				return fmt.Errorf("filterengine: action %d (redirect) requires an address target", i)
 			}

@@ -52,12 +52,6 @@ type fbState struct {
 	senderTo   []string
 }
 
-// fbRows is one table's canned result. Empty rows = empty result set.
-type fbRows struct {
-	columns []string
-	rows    [][]driver.Value
-}
-
 // fbConnector is a catch-all database/sql driver: SELECTs answer from a
 // per-table map, everything else reports success. It exists so the fallback
 // pipeline can run without Postgres — the same pattern as the handlers
@@ -81,7 +75,7 @@ type fbTx struct{ conn *fbConn }
 func (c fbConnector) Connect(context.Context) (driver.Conn, error) {
 	return fbConn{state: c.state}, nil
 }
-func (c fbConnector) Driver() driver.Driver                        { return fbDrv{} }
+func (c fbConnector) Driver() driver.Driver { return fbDrv{} }
 
 type fbDrv struct{}
 
@@ -90,8 +84,8 @@ func (fbDrv) Open(string) (driver.Conn, error) { return nil, errors.New("use sql
 func (c fbConn) Prepare(query string) (driver.Stmt, error) {
 	return fbStmt{conn: &fbConn{state: c.state, lastQuery: query}}, nil
 }
-func (c fbConn) Close() error                              { return nil }
-func (c fbConn) Begin() (driver.Tx, error)                 { return fbTx{conn: &c}, nil }
+func (c fbConn) Close() error              { return nil }
+func (c fbConn) Begin() (driver.Tx, error) { return fbTx{conn: &c}, nil }
 
 func (t fbTx) Commit() error   { return nil }
 func (t fbTx) Rollback() error { return nil }

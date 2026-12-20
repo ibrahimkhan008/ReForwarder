@@ -137,7 +137,7 @@ func TestPGIMAPSearchFTS(t *testing.T) {
 		t.Fatalf("get inbox: %v", err)
 	}
 	raws := []string{"quarterly numbers report", "invoice total due"}
-	var ids []uint
+	ids := make([]uint, 0, len(raws))
 	for i, b := range raws {
 		res, err := svc.Append(context.Background(), 1, 0, AppendIn{
 			FolderID: inbox.ID,

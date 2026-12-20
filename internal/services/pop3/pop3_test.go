@@ -38,9 +38,10 @@ import (
 // by the login matrix subtests).
 const refusedLine = "-ERR [AUTH] invalid credentials"
 
-// saslPlain encodes an RFC 4616 PLAIN message as base64.
-func saslPlain(authzid, authcid, secret string) string {
-	return base64.StdEncoding.EncodeToString([]byte(authzid + "\x00" + authcid + "\x00" + secret))
+// saslPlain encodes an RFC 4616 PLAIN message as base64 (the authzid is
+// always empty — POP3 STLS-authenticated sessions never impersonate).
+func saslPlain() string {
+	return base64.StdEncoding.EncodeToString([]byte("\x00" + testUserEmail + "\x00" + testAppSecret))
 }
 
 // unstuffedLines splits raw message bytes into the lines a POP3 client sees
@@ -89,15 +90,15 @@ func TestPOP3LoginMatrix(t *testing.T) {
 	t.Run("valid app password via USER PASS", func(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectOK(t, c.cmd("USER " + testUserEmail))
-		expectOK(t, c.login(testUserEmail, testAppSecret))
+		expectOK(t, c.cmd("USER "+testUserEmail))
+		expectOK(t, c.login(testAppSecret))
 		expectOK(t, c.cmd("STAT"))
 	})
 
 	t.Run("valid app password via AUTH PLAIN initial response", func(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		resp := c.cmd("AUTH PLAIN " + saslPlain("", testUserEmail, testAppSecret))
+		resp := c.cmd("AUTH PLAIN " + saslPlain())
 		expectOK(t, resp)
 		if !strings.Contains(resp, "3 messages") {
 			t.Fatalf("login response should carry the drop stats, got %q", resp)
@@ -111,7 +112,7 @@ func TestPOP3LoginMatrix(t *testing.T) {
 		if resp != "+ " {
 			t.Fatalf("SASL challenge = %q, want \"+ \"", resp)
 		}
-		expectOK(t, c.cmd(saslPlain("", testUserEmail, testAppSecret)))
+		expectOK(t, c.cmd(saslPlain()))
 	})
 
 	t.Run("AUTH PLAIN cancelled with star", func(t *testing.T) {
@@ -122,13 +123,13 @@ func TestPOP3LoginMatrix(t *testing.T) {
 		}
 		expectERR(t, c.cmd("*"))
 		// The session must still be usable: a later login succeeds.
-		expectOK(t, c.login(testUserEmail, testAppSecret))
+		expectOK(t, c.login(testAppSecret))
 	})
 
 	t.Run("primary account password REFUSED", func(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectOK(t, c.cmd("USER " + testUserEmail))
+		expectOK(t, c.cmd("USER "+testUserEmail))
 		resp := c.cmd("PASS " + testPrimarySecret)
 		expectERR(t, resp)
 		if resp != refusedLine {
@@ -156,19 +157,19 @@ func TestPOP3LoginMatrix(t *testing.T) {
 		)
 		c := dialPOP3(t, tfR.addr)
 		defer c.close()
-		expectOK(t, c.cmd("USER " + testUserEmail))
+		expectOK(t, c.cmd("USER "+testUserEmail))
 		if resp := c.cmd("PASS " + testAppSecret); resp != refusedLine {
 			t.Fatalf("revoked-password refusal = %q, want %q", resp, refusedLine)
 		}
 		// The still-active phone credential works — revocation is
 		// per-credential, not per-account.
-		expectOK(t, c.login(testUserEmail, testPhoneSecret))
+		expectOK(t, c.login(testPhoneSecret))
 	})
 
 	t.Run("wrong secret REFUSED", func(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectOK(t, c.cmd("USER " + testUserEmail))
+		expectOK(t, c.cmd("USER "+testUserEmail))
 		if resp := c.cmd("PASS totally-wrong-secret"); resp != refusedLine {
 			t.Fatalf("wrong-secret refusal = %q, want %q", resp, refusedLine)
 		}
@@ -186,22 +187,22 @@ func TestPOP3LoginMatrix(t *testing.T) {
 	t.Run("PASS without USER is refused", func(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectERR(t, c.cmd("PASS " + testAppSecret))
+		expectERR(t, c.cmd("PASS "+testAppSecret))
 	})
 
 	t.Run("second login attempt is refused", func(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectOK(t, c.login(testUserEmail, testAppSecret))
-		expectERR(t, c.cmd("USER " + testUserEmail))
-		expectERR(t, c.cmd("PASS " + testAppSecret))
+		expectOK(t, c.login(testAppSecret))
+		expectERR(t, c.cmd("USER "+testUserEmail))
+		expectERR(t, c.cmd("PASS "+testAppSecret))
 	})
 
 	t.Run("AUTH after authentication is refused", func(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectOK(t, c.login(testUserEmail, testAppSecret))
-		expectERR(t, c.cmd("AUTH PLAIN " + saslPlain("", testUserEmail, testAppSecret)))
+		expectOK(t, c.login(testAppSecret))
+		expectERR(t, c.cmd("AUTH PLAIN "+saslPlain()))
 	})
 }
 
@@ -214,21 +215,21 @@ func TestPOP3AuthRequiresTLS(t *testing.T) {
 	t.Run("USER refused before STLS", func(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectERR(t, c.cmd("USER " + testUserEmail))
+		expectERR(t, c.cmd("USER "+testUserEmail))
 	})
 
 	t.Run("AUTH PLAIN refused before STLS", func(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectERR(t, c.cmd("AUTH PLAIN " + saslPlain("", testUserEmail, testAppSecret)))
+		expectERR(t, c.cmd("AUTH PLAIN "+saslPlain()))
 	})
 
 	t.Run("login succeeds after STLS", func(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
 		expectOK(t, c.cmd("STLS"))
-		c.upgradeTLS(tf.tlsConf)
-		expectOK(t, c.login(testUserEmail, testAppSecret))
+		c.upgradeTLS()
+		expectOK(t, c.login(testAppSecret))
 		expectOK(t, c.cmd("STAT"))
 	})
 
@@ -260,8 +261,8 @@ func TestPOP3AuthRequiresTLS(t *testing.T) {
 		c.readMulti()
 		// A clean STLS alone is accepted.
 		expectOK(t, c.cmd("STLS"))
-		c.upgradeTLS(tf.tlsConf)
-		expectOK(t, c.login(testUserEmail, testAppSecret))
+		c.upgradeTLS()
+		expectOK(t, c.login(testAppSecret))
 	})
 }
 
@@ -274,7 +275,7 @@ func TestPOP3StatListUidl(t *testing.T) {
 
 	// Snapshot the fixture UIDs (three messages, UIDs 1..3).
 	tf.store.mu.Lock()
-	var uids []uint32
+	uids := make([]uint32, 0, len(tf.box.messages))
 	for _, m := range tf.box.messages {
 		uids = append(uids, m.uid)
 	}
@@ -290,7 +291,7 @@ func TestPOP3StatListUidl(t *testing.T) {
 
 	c := dialPOP3(t, tf.addr)
 	defer c.close()
-	expectOK(t, c.login(testUserEmail, testAppSecret))
+	expectOK(t, c.login(testAppSecret))
 
 	t.Run("STAT counts and octets", func(t *testing.T) {
 		n, octets := parseStats(t, expectOK(t, c.cmd("STAT")))
@@ -348,7 +349,7 @@ func TestPOP3StatListUidl(t *testing.T) {
 		// expunge — the UIDL contract).
 		c2 := dialPOP3(t, tf.addr)
 		defer c2.close()
-		expectOK(t, c2.login(testUserEmail, testAppSecret))
+		expectOK(t, c2.login(testAppSecret))
 		expectOK(t, c2.cmd("UIDL"))
 		got := c2.readMulti()
 		for i, uid := range uids {
@@ -384,7 +385,7 @@ func TestPOP3RetrTopByteAccounting(t *testing.T) {
 
 	c := dialPOP3(t, tf.addr)
 	defer c.close()
-	expectOK(t, c.login(testUserEmail, testAppSecret))
+	expectOK(t, c.login(testAppSecret))
 
 	tf.store.mu.Lock()
 	uid1 := tf.box.messages[0].uid
@@ -420,7 +421,7 @@ func TestPOP3RetrTopByteAccounting(t *testing.T) {
 		// mail is invisible to an open session).
 		c2 := dialPOP3(t, tf.addr)
 		defer c2.close()
-		expectOK(t, c2.login(testUserEmail, testAppSecret))
+		expectOK(t, c2.login(testAppSecret))
 		resp := expectOK(t, c2.cmd(fmt.Sprintf("RETR %d", seq)))
 		if !strings.HasSuffix(resp, fmt.Sprintf("%d octets", len(raw))) {
 			t.Fatalf("RETR banner = %q, want %d octets", resp, len(raw))
@@ -486,7 +487,7 @@ func TestPOP3DeleQuitExpunges(t *testing.T) {
 
 	c := dialPOP3(t, tf.addr)
 	defer c.close()
-	expectOK(t, c.login(testUserEmail, testAppSecret))
+	expectOK(t, c.login(testAppSecret))
 
 	tf.store.mu.Lock()
 	uid1, uid2, uid3 := tf.box.messages[0].uid, tf.box.messages[1].uid, tf.box.messages[2].uid
@@ -522,7 +523,7 @@ func TestPOP3DeleQuitExpunges(t *testing.T) {
 	// The next session sees two messages and the same UIDL identities.
 	c2 := dialPOP3(t, tf.addr)
 	defer c2.close()
-	expectOK(t, c2.login(testUserEmail, testAppSecret))
+	expectOK(t, c2.login(testAppSecret))
 	if n, _ := parseStats(t, expectOK(t, c2.cmd("STAT"))); n != 2 {
 		t.Fatalf("STAT after expunge = %d, want 2", n)
 	}
@@ -550,7 +551,7 @@ func TestPOP3RsetRollback(t *testing.T) {
 
 	c := dialPOP3(t, tf.addr)
 	defer c.close()
-	expectOK(t, c.login(testUserEmail, testAppSecret))
+	expectOK(t, c.login(testAppSecret))
 
 	expectOK(t, c.cmd("DELE 1"))
 	expectOK(t, c.cmd("DELE 3"))
@@ -588,14 +589,14 @@ func TestPOP3SessionScopedDeletion(t *testing.T) {
 	// Session A marks message 1 and stays open.
 	a := dialPOP3(t, tf.addr)
 	defer a.close()
-	expectOK(t, a.login(testUserEmail, testAppSecret))
+	expectOK(t, a.login(testAppSecret))
 	expectOK(t, a.cmd("DELE 1"))
 
 	// Session B, concurrent, still sees the FULL maildrop — message 1 is
 	// retrievable and no counter moved (the mailstore was never touched).
 	b := dialPOP3(t, tf.addr)
 	defer b.close()
-	expectOK(t, b.login(testUserEmail, testAppSecret))
+	expectOK(t, b.login(testAppSecret))
 	if n, _ := parseStats(t, expectOK(t, b.cmd("STAT"))); n != 3 {
 		t.Fatalf("concurrent session STAT = %d msgs, want 3 — a shadow DELE must not leak", n)
 	}
@@ -628,10 +629,10 @@ func TestPOP3SessionScopedDeletion(t *testing.T) {
 	// is cut — nothing may be expunged.
 	c3 := dialPOP3(t, tf.addr)
 	defer c3.close()
-	expectOK(t, c3.login(testUserEmail, testAppSecret))
+	expectOK(t, c3.login(testAppSecret))
 	expectOK(t, c3.cmd("DELE 1")) // C's shadow seq 1 = uid2 now
-	c3.conn.Close()
-	waitFor(t, 2*time.Second, func() bool {
+	_ = c3.conn.Close()
+	waitFor(t, func() bool {
 		return tf.audit.countOf(auditEventSessionEnd) >= 1
 	})
 	if !tf.store.inBox(tf.box, uid2) {
@@ -668,7 +669,7 @@ func TestPOP3CapaBeforeAfterStls(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
 		expectOK(t, c.cmd("STLS"))
-		c.upgradeTLS(tf.tlsConf)
+		c.upgradeTLS()
 		expectOK(t, c.cmd("CAPA"))
 		caps := c.readMulti()
 		if containsFold(caps, "STLS") {
@@ -683,7 +684,7 @@ func TestPOP3CapaBeforeAfterStls(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
 		expectOK(t, c.cmd("STLS"))
-		c.upgradeTLS(tf.tlsConf)
+		c.upgradeTLS()
 		expectERR(t, c.cmd("STLS"))
 	})
 
@@ -691,8 +692,8 @@ func TestPOP3CapaBeforeAfterStls(t *testing.T) {
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
 		expectOK(t, c.cmd("STLS"))
-		c.upgradeTLS(tf.tlsConf)
-		expectOK(t, c.login(testUserEmail, testAppSecret))
+		c.upgradeTLS()
+		expectOK(t, c.login(testAppSecret))
 		expectERR(t, c.cmd("STLS"))
 	})
 
@@ -702,7 +703,7 @@ func TestPOP3CapaBeforeAfterStls(t *testing.T) {
 		defer c.close()
 		expectERR(t, c.cmd("STLS"))
 		// Auth still works (loopback cleartext posture).
-		expectOK(t, c.login(testUserEmail, testAppSecret))
+		expectOK(t, c.login(testAppSecret))
 	})
 }
 
@@ -715,15 +716,15 @@ func TestPOP3ConnectionAndCommandLimits(t *testing.T) {
 
 		c1 := dialPOP3(t, tf.addr)
 		defer c1.close()
-		expectOK(t, c1.login(testUserEmail, testAppSecret))
+		expectOK(t, c1.login(testAppSecret))
 
 		c2 := dialPOP3(t, tf.addr)
 		defer c2.close()
-		expectOK(t, c2.login(testUserEmail, testAppSecret))
+		expectOK(t, c2.login(testAppSecret))
 
 		c3 := dialPOP3(t, tf.addr)
 		defer c3.close()
-		expectOK(t, c3.cmd("USER " + testUserEmail))
+		expectOK(t, c3.cmd("USER "+testUserEmail))
 		resp := c3.cmd("PASS " + testAppSecret)
 		expectERR(t, resp)
 		if !strings.Contains(resp, "too many sessions") {
@@ -733,14 +734,14 @@ func TestPOP3ConnectionAndCommandLimits(t *testing.T) {
 		// The cap frees on disconnect: close c1, wait for the release, then
 		// a new login succeeds.
 		c1.close()
-		waitFor(t, 2*time.Second, func() bool {
+		waitFor(t, func() bool {
 			tf.srv.sessionCaps.mu.Lock()
 			defer tf.srv.sessionCaps.mu.Unlock()
 			return tf.srv.sessionCaps.active[testUserID] == 1
 		})
 		c4 := dialPOP3(t, tf.addr)
 		defer c4.close()
-		expectOK(t, c4.login(testUserEmail, testAppSecret))
+		expectOK(t, c4.login(testAppSecret))
 	})
 
 	t.Run("per-IP concurrent connection cap", func(t *testing.T) {
@@ -758,7 +759,7 @@ func TestPOP3ConnectionAndCommandLimits(t *testing.T) {
 		if err != nil {
 			t.Fatalf("conn3 dial: %v", err)
 		}
-		defer conn3.Close()
+		defer func() { _ = conn3.Close() }()
 		_ = conn3.SetReadDeadline(time.Now().Add(3 * time.Second))
 		buf := make([]byte, 256)
 		n, _ := conn3.Read(buf)
@@ -775,7 +776,7 @@ func TestPOP3ConnectionAndCommandLimits(t *testing.T) {
 		})
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectOK(t, c.login(testUserEmail, testAppSecret))
+		expectOK(t, c.login(testAppSecret))
 
 		// The greeting and login consumed budget; NOOPs beyond the budget
 		// are rejected with -ERR, and the session closes after the
@@ -806,7 +807,7 @@ func TestPOP3AuditEvents(t *testing.T) {
 	t.Run("auth success + session end on a clean quit", func(t *testing.T) {
 		base := tf.audit.countOf(auditEventSessionEnd)
 		c := dialPOP3(t, tf.addr)
-		expectOK(t, c.login(testUserEmail, testAppSecret))
+		expectOK(t, c.login(testAppSecret))
 		expectOK(t, c.cmd("DELE 1"))
 		expectOK(t, c.cmd("QUIT"))
 		c.close()
@@ -819,7 +820,7 @@ func TestPOP3AuditEvents(t *testing.T) {
 		if last.userID != testUserID || last.email != testUserEmail {
 			t.Fatalf("auth.success record = %+v", last)
 		}
-		waitFor(t, 2*time.Second, func() bool {
+		waitFor(t, func() bool {
 			return tf.audit.countOf(auditEventSessionEnd) == base+1
 		})
 		end := tf.audit.of(auditEventSessionEnd)[base]
@@ -835,10 +836,10 @@ func TestPOP3AuditEvents(t *testing.T) {
 		base := tf.audit.countOf(auditEventAuthFailure)
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectOK(t, c.cmd("USER " + testUserEmail))
+		expectOK(t, c.cmd("USER "+testUserEmail))
 		expectERR(t, c.cmd("PASS wrong"))
 
-		waitFor(t, 2*time.Second, func() bool {
+		waitFor(t, func() bool {
 			return tf.audit.countOf(auditEventAuthFailure) == base+1
 		})
 		f := tf.audit.of(auditEventAuthFailure)[base]
@@ -853,9 +854,9 @@ func TestPOP3AuditEvents(t *testing.T) {
 	t.Run("session end on an aborted session (no QUIT)", func(t *testing.T) {
 		base := tf.audit.countOf(auditEventSessionEnd)
 		c := dialPOP3(t, tf.addr)
-		expectOK(t, c.login(testUserEmail, testAppSecret))
-		c.conn.Close()
-		waitFor(t, 2*time.Second, func() bool {
+		expectOK(t, c.login(testAppSecret))
+		_ = c.conn.Close()
+		waitFor(t, func() bool {
 			return tf.audit.countOf(auditEventSessionEnd) == base+1
 		})
 	})
@@ -867,12 +868,12 @@ func TestPOP3AuditEvents(t *testing.T) {
 		tf.store.mu.Unlock()
 		c := dialPOP3(t, tf.addr)
 		defer c.close()
-		expectOK(t, c.login(testUserEmail, testAppSecret))
+		expectOK(t, c.login(testAppSecret))
 		expectOK(t, c.cmd("DELE 2"))
 		// RFC 1939 §6 defines no error response for QUIT — the server
 		// answers +OK and records the failure server-side.
 		expectOK(t, c.cmd("QUIT"))
-		waitFor(t, 2*time.Second, func() bool {
+		waitFor(t, func() bool {
 			return tf.audit.countOf(auditEventSessionEnd) == base+1
 		})
 		end := tf.audit.of(auditEventSessionEnd)[base]
@@ -911,8 +912,8 @@ func TestPOP3ProtocolBasics(t *testing.T) {
 		defer c.close()
 		expectOK(t, c.cmd("NOOP"))
 		expectOK(t, c.cmd("noop"))
-		expectOK(t, c.cmd("UsEr " + testUserEmail))
-		expectOK(t, c.cmd("PASS " + testAppSecret))
+		expectOK(t, c.cmd("UsEr "+testUserEmail))
+		expectOK(t, c.cmd("PASS "+testAppSecret))
 		expectOK(t, c.cmd("stat"))
 	})
 
@@ -954,7 +955,7 @@ func TestPOP3ImplicitTLS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tls dial: %v", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	c := &pop3Client{t: t, conn: conn, r: bufio.NewReaderSize(conn, 4096)}
 	if greeting := c.readLine(); !strings.HasPrefix(greeting, "+OK") {
 		t.Fatalf("implicit-TLS greeting = %q", greeting)
@@ -968,7 +969,7 @@ func TestPOP3ImplicitTLS(t *testing.T) {
 	if !containsFold(caps, "AUTH PLAIN") {
 		t.Fatalf("implicit-TLS session must advertise credentials: %v", caps)
 	}
-	expectOK(t, c.login(testUserEmail, testAppSecret))
+	expectOK(t, c.login(testAppSecret))
 	expectOK(t, c.cmd("STAT"))
 
 	// STLS on an already-secured connection is refused.
@@ -977,9 +978,9 @@ func TestPOP3ImplicitTLS(t *testing.T) {
 
 // waitFor polls cond until it holds or the deadline passes (synchronization
 // for events the server processes on its own goroutines).
-func waitFor(t *testing.T, d time.Duration, cond func() bool) {
+func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(d)
+	deadline := time.Now().Add(2 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatal("condition not reached within the deadline")

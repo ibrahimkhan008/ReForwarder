@@ -527,7 +527,7 @@ func (r *Router) userRoutes() []okapi.RouteDefinition {
 		},
 		okapi.RouteDefinition{
 			Method:      http.MethodDelete,
-			Path:        "/{id:int}",
+			Path:        pathIDParam,
 			Handler:     okapi.H(r.h.appPassword.Revoke),
 			Group:       appPasswordGroup,
 			Summary:     "Revoke an app password",

@@ -50,7 +50,7 @@ func (r *Router) mailRoutes() []okapi.RouteDefinition {
 	return []okapi.RouteDefinition{
 		{
 			Method:      http.MethodGet,
-			Path:        "/mailboxes",
+			Path:        pathMailboxes,
 			Handler:     r.h.mail.ListMailboxes,
 			Group:       group,
 			Summary:     "List my mailboxes",
