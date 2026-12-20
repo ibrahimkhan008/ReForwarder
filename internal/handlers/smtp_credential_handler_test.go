@@ -424,7 +424,7 @@ func TestSMTPCredentialHostnameOverride(t *testing.T) {
 // is ignored and stored empty; the legacy single scope keeps its gate.
 func TestSMTPCredentialCreateLimitedDomains(t *testing.T) {
 	t.Run("create limited stores the normalized, deduplicated allowlist", func(t *testing.T) {
-		o, db := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+		o, db := newSMTPCredentialTestServer(t, "")
 		rec := smtpCreateRequest(t, o, `{"name": "dedicated", "domain_scope": "limited", "allowed_domains": ["  Send.Dedicated.Example  ", "send.dedicated.example", "other.example"]}`)
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("create = %d: %s", rec.Code, rec.Body.String())
@@ -443,7 +443,7 @@ func TestSMTPCredentialCreateLimitedDomains(t *testing.T) {
 	})
 
 	t.Run("limited with an unverified domain is accepted (no ownership check)", func(t *testing.T) {
-		o, db := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+		o, db := newSMTPCredentialTestServer(t, "")
 		// unverified.example is deliberately not verified anywhere: the 201 —
 		// with no domain repository wired at all — proves the ownership gate
 		// does not apply to the limited scope.
@@ -463,7 +463,7 @@ func TestSMTPCredentialCreateLimitedDomains(t *testing.T) {
 			`{"name": "empty", "domain_scope": "limited", "allowed_domains": []}`,
 			`{"name": "empty", "domain_scope": "limited", "allowed_domains": ["  ", ""]}`,
 		} {
-			o, db := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+			o, db := newSMTPCredentialTestServer(t, "")
 			rec := smtpCreateRequest(t, o, body)
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("create %s = %d: %s, want 400", body, rec.Code, rec.Body.String())
@@ -482,7 +482,7 @@ func TestSMTPCredentialCreateLimitedDomains(t *testing.T) {
 	})
 
 	t.Run("allowed_domains sent under the multiple scope is ignored and stored empty", func(t *testing.T) {
-		o, db := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+		o, db := newSMTPCredentialTestServer(t, "")
 		rec := smtpCreateRequest(t, o, `{"name": "multi", "domain_scope": "multiple", "allowed_domains": ["ignored.example"]}`)
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("create = %d: %s", rec.Code, rec.Body.String())
@@ -494,7 +494,7 @@ func TestSMTPCredentialCreateLimitedDomains(t *testing.T) {
 	})
 
 	t.Run("an invalid allowlist entry is refused with no row", func(t *testing.T) {
-		o, db := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+		o, db := newSMTPCredentialTestServer(t, "")
 		rec := smtpCreateRequest(t, o, `{"name": "bad", "domain_scope": "limited", "allowed_domains": ["a..b"]}`)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("create = %d: %s, want 400", rec.Code, rec.Body.String())
@@ -515,7 +515,7 @@ func TestSMTPCredentialCreateLimitedDomains(t *testing.T) {
 		// The test server wires no domain repository, so a single-scope create
 		// still hits the "validation is unavailable" refusal — the legacy
 		// ownership-verification gate is intact.
-		o, _ := newSMTPCredentialTestServer(t, "relay.internal.example", "")
+		o, _ := newSMTPCredentialTestServer(t, "")
 		rec := smtpCreateRequest(t, o, `{"name": "legacy", "domain_scope": "single", "domain": "legacy.example"}`)
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("create = %d: %s, want 500 (single scope keeps its domain-repo gate)", rec.Code, rec.Body.String())

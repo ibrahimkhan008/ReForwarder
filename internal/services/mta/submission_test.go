@@ -179,7 +179,7 @@ func newSubmissionFixture(t *testing.T) (string, *fakeVerifier, *fakeDomains, *f
 	}
 	t.Cleanup(func() { _ = ln.Close() })
 	go func() { _ = srv.Serve(ln) }()
-	return ln.Addr().String(), sink
+	return ln.Addr().String(), verifier, domains, sink
 }
 
 // submissionClient dials the MSA and optionally authenticates as smtp_alice.
@@ -233,7 +233,7 @@ func smtpCode(t *testing.T, err error) int {
 // An authenticated tenant submitting from a verified sender domain is
 // accepted and lands in the API pipeline (the sink).
 func TestSubmissionAuthenticatedSendAccepted(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClient(t, addr, true)
 
 	if err := cl.Mail("hello@verified.example", nil); err != nil {
@@ -274,7 +274,7 @@ func TestSubmissionAuthenticatedSendAccepted(t *testing.T) {
 // "Please authenticate first"); the session itself answers 530. Either way,
 // nothing reaches the pipeline.
 func TestSubmissionUnauthenticatedCommandsRefused(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClient(t, addr, false) // no AUTH
 
 	err := cl.Mail("hello@verified.example", nil)
@@ -293,7 +293,7 @@ func TestSubmissionUnauthenticatedCommandsRefused(t *testing.T) {
 // The sender domain must be tenant-verified: an authenticated session with an
 // unverified MAIL FROM domain gets 550 5.7.1.
 func TestSubmissionUnverifiedSenderDomainRefused(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClient(t, addr, true)
 
 	err := cl.Mail("evil@unverified.test", nil)
@@ -315,7 +315,7 @@ func TestSubmissionUnverifiedSenderDomainRefused(t *testing.T) {
 // Recipients are validated: a recipient the server accepts at the protocol
 // layer but that fails address parsing is refused (553) by the session.
 func TestSubmissionInvalidRecipientRefused(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClient(t, addr, true)
 
 	if err := cl.Mail("hello@verified.example", nil); err != nil {
@@ -336,7 +336,7 @@ func TestSubmissionInvalidRecipientRefused(t *testing.T) {
 
 // Bad credentials are refused (535) and reach no sink.
 func TestSubmissionBadCredentialsRefused(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	conn, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
@@ -375,7 +375,7 @@ func TestSubmissionBackendRefusesIncompleteWiring(t *testing.T) {
 // by-time) with the by-time recorded as provenance — the SF-08 expiry
 // machinery takes it from there.
 func TestSubmissionDeliverByAdvertisedAndHonored(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClient(t, addr, true)
 
 	if ok, _ := cl.Extension("DELIVERBY"); !ok {
@@ -420,7 +420,7 @@ func TestSubmissionDeliverByAdvertisedAndHonored(t *testing.T) {
 // The deadline is per-message: multiple recipients with different by-times
 // resolve to the strictest (shortest) one.
 func TestSubmissionDeliverByStrictestByTimeWins(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClient(t, addr, true)
 
 	if err := cl.Mail("hello@verified.example", nil); err != nil {
@@ -468,7 +468,7 @@ func TestSubmissionDeliverByStrictestByTimeWins(t *testing.T) {
 // before DATA, per the RFC 2852 §4.2 posture, and nothing reaches the
 // pipeline.
 func TestSubmissionDeliverByRefusesNonHonorableByTime(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 
 	// BY=0;N — the dependency accepts the zero by-time for notify mode, the
 	// session refuses it (the server cannot honor an immediate deadline).
@@ -531,7 +531,7 @@ func requireTLSClient(t *testing.T, addr string) (net.Conn, *gosmtp.Client) {
 // is quiescent after AUTH, so the exchange leaves the client's pipeline
 // consistent).
 func TestSubmissionRequireTLSRecordedInPipeline(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	conn, cl := requireTLSClient(t, addr)
 
 	if _, err := fmt.Fprintf(conn, "MAIL FROM:<hello@verified.example> REQUIRETLS\r\n"); err != nil {
@@ -567,7 +567,7 @@ func TestSubmissionRequireTLSRecordedInPipeline(t *testing.T) {
 
 // The control: a plain MAIL FROM records no requirement.
 func TestSubmissionPlainMailRecordsNoRequirement(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClient(t, addr, true)
 
 	if err := cl.Mail("hello@verified.example", nil); err != nil {
@@ -602,7 +602,7 @@ func TestSubmissionPlainMailRecordsNoRequirement(t *testing.T) {
 // locked domain passes both the tenant-verification gate and the
 // per-credential gate, and the message lands in the pipeline.
 func TestSubmissionSingleScopeAcceptsMatchingSender(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClientAs(t, addr, "smtp_locked", "locked-horse")
 
 	if err := cl.Mail("hello@verified.example", nil); err != nil {
@@ -632,7 +632,7 @@ func TestSubmissionSingleScopeAcceptsMatchingSender(t *testing.T) {
 // but outside its scope with 550 5.7.1 — the per-credential gate fires after
 // (and independently of) the tenant-verification gate.
 func TestSubmissionSingleScopeRefusesOtherVerifiedDomain(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClientAs(t, addr, "smtp_locked", "locked-horse")
 
 	err := cl.Mail("hello@other-verified.example", nil)
@@ -651,7 +651,7 @@ func TestSubmissionSingleScopeRefusesOtherVerifiedDomain(t *testing.T) {
 // Fail closed: a single-scope credential with an empty scoped Domain refuses
 // every sender domain, verified or not.
 func TestSubmissionSingleScopeFailsClosedOnEmptyDomain(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClientAs(t, addr, "smtp_unscoped", "unscoped-horse")
 
 	err := cl.Mail("hello@verified.example", nil)
@@ -666,7 +666,7 @@ func TestSubmissionSingleScopeFailsClosedOnEmptyDomain(t *testing.T) {
 // The unrestricted (multiple) scope is unchanged: smtp_alice may still send
 // from any tenant-verified domain.
 func TestSubmissionMultipleScopeUnaffected(t *testing.T) {
-	addr, sink := newSubmissionFixture(t)
+	addr, _, _, sink := newSubmissionFixture(t)
 	cl := submissionClient(t, addr, true)
 
 	for _, from := range []string{"hello@verified.example", "hello@other-verified.example"} {

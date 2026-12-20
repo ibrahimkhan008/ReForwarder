@@ -673,7 +673,8 @@ func TestGenerateCredentialDomainScopeLimited(t *testing.T) {
 	if cred.Domain != "" {
 		t.Errorf("domain = %q, want the empty value (the single domain carries no meaning for limited)", cred.Domain)
 	}
-	if want := (pq.StringArray{"b.example.com", "a.example.com"}); len(cred.AllowedDomains) != len(want) {
+	want := pq.StringArray{"b.example.com", "a.example.com"}
+	if len(cred.AllowedDomains) != len(want) {
 		t.Fatalf("allowed_domains = %v, want %v (normalized, deduped, order preserved)", cred.AllowedDomains, want)
 	}
 	for i := range want {
