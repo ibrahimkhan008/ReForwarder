@@ -69,6 +69,10 @@ var registry = []Step{
 		ID:    "2026-12-01-smtp-credential-limited-domains",
 		Apply: applySMTPCredentialLimitedDomains,
 	},
+	{
+		ID:    "2026-12-23-emails-updated-at",
+		Apply: applyEmailsUpdatedAt,
+	},
 }
 
 func Registry() []Step {

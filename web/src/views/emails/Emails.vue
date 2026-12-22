@@ -5,6 +5,7 @@ import { emailsApi } from '../../api/emails'
 import { apiKeysApi } from '../../api/apikeys'
 import { smtpApi } from '../../api/smtp'
 import { useNotificationStore } from '../../stores/notification'
+import { useConfirm } from '../../composables/useConfirm'
 import type { Email } from '../../api/types'
 import Pagination from '../../components/Pagination.vue'
 import MultiSelect from '../../components/MultiSelect.vue'
@@ -14,9 +15,11 @@ import { getToken, hasFlag, setToken, toggleFlag } from '../../composables/searc
 const route = useRoute()
 const router = useRouter()
 const notify = useNotificationStore()
+const { confirm } = useConfirm()
 const loading = ref(true)
 const emails = ref<Email[]>([])
 const retryingId = ref<string | null>(null)
+const cancellingId = ref<string | null>(null)
 const showFilters = ref(false)
 
 // The search string is the single source of truth, mirrored to the URL (?q=).
@@ -114,6 +117,7 @@ const STATUS_OPTIONS = [
   { value: 'pending', label: 'Pending' },
   { value: 'processing', label: 'Processing' },
   { value: 'scheduled', label: 'Scheduled' },
+  { value: 'cancelled', label: 'Cancelled' },
   { value: 'failed', label: 'Failed' },
   { value: 'suppressed', label: 'Suppressed' },
 ]
@@ -207,13 +211,44 @@ async function retryEmail(e: Event, em: Email) {
   }
 }
 
-// Brand status mapping: delivered=green, failed/bounced=red, waiting states
-// (queued/pending/processing/scheduled)=yellow, sent=neutral off-white.
+// Cancel a scheduled email before it goes out. The backend rejects anything
+// not in scheduled status, so the confirm gate and the row guard agree.
+async function cancelEmail(e: Event, em: Email) {
+  e.stopPropagation()
+  if (cancellingId.value) return
+  const confirmed = await confirm({
+    title: 'Cancel Scheduled Email',
+    message: 'Cancel this scheduled email? It will not be sent.',
+    confirmText: 'Cancel Email',
+    variant: 'danger',
+  })
+  if (!confirmed) return
+  cancellingId.value = em.uuid
+  try {
+    const res = await emailsApi.cancel(em.uuid)
+    em.status = res.data.data.status as Email['status']
+    em.error_message = 'cancelled by sender'
+    notify.success('Email cancelled')
+  } catch (err: any) {
+    if (err?.response?.status === 404) {
+      // The row is gone (deleted or no longer visible here) — drop it.
+      emails.value = emails.value.filter((row) => row.uuid !== em.uuid)
+    } else {
+      const msg = err.response?.data?.error?.message || 'Failed to cancel email'
+      notify.error(msg)
+    }
+  } finally {
+    cancellingId.value = null
+  }
+}
+
+// Brand status mapping: delivered=green, failed/bounced/cancelled=red, waiting
+// states (queued/pending/processing/scheduled)=yellow, sent=neutral off-white.
 function statusBadgeClass(status: string) {
   switch (status) {
     case 'delivered': return 'badge badge-success'
     case 'sent': return 'badge badge-secondary'
-    case 'failed': case 'bounced': return 'badge badge-danger'
+    case 'failed': case 'bounced': case 'cancelled': return 'badge badge-danger'
     case 'pending': case 'queued': case 'processing': case 'scheduled': return 'badge badge-warning'
     case 'suppressed': return 'badge badge-neutral'
     default: return 'badge'
@@ -382,6 +417,14 @@ function formatDate(date: string | null) {
                       @click="retryEmail($event, email)"
                     >
                       {{ retryingId === email.uuid ? 'Retrying...' : 'Retry' }}
+                    </button>
+                    <button
+                      v-if="email.status === 'scheduled'"
+                      class="btn btn-secondary btn-sm"
+                      :disabled="cancellingId === email.uuid"
+                      @click="cancelEmail($event, email)"
+                    >
+                      {{ cancellingId === email.uuid ? 'Cancelling...' : 'Cancel' }}
                     </button>
                   </td>
                 </tr>

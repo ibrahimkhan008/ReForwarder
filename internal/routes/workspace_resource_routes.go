@@ -127,6 +127,20 @@ func (r *Router) workspaceResourceRoutes() []okapi.RouteDefinition {
 		},
 		{
 			Method:      http.MethodPost,
+			Path:        "/emails/{id}/cancel",
+			Handler:     okapi.H(r.h.email.Cancel),
+			Group:       opsGroup,
+			Summary:     "Cancel scheduled email",
+			Description: "Cancel a scheduled (send_at) email before it enters the delivery queue. Only the owner can cancel, and only emails with status scheduled can be cancelled; the delayed queue task no-ops when it later fires.",
+			Response:    &dto.Response[email.SendResponse]{},
+			Options: []okapi.RouteOption{
+				okapi.DocPathParam("id", "string", "Email UUID"),
+				okapi.DocResponse(400, &dto.ErrorResponseBody{}),
+				okapi.DocResponse(404, &dto.ErrorResponseBody{}),
+			},
+		},
+		{
+			Method:      http.MethodPost,
 			Path:        "/emails/preview",
 			Handler:     okapi.H(r.h.email.Preview),
 			Group:       opsGroup,

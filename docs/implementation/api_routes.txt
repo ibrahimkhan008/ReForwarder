@@ -394,6 +394,7 @@ POST   /api/v1/workspaces/current/domains/{id}/spam-traps
 POST   /api/v1/workspaces/current/domains/{id}/transport-policies
 POST   /api/v1/workspaces/current/domains/{id}/verify
 POST   /api/v1/workspaces/current/emails/preview
+POST   /api/v1/workspaces/current/emails/{id}/cancel
 POST   /api/v1/workspaces/current/emails/{id}/retry
 POST   /api/v1/workspaces/current/forms
 POST   /api/v1/workspaces/current/forms/{id}/rotate-key

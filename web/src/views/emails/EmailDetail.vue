@@ -3,13 +3,16 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { emailsApi } from '../../api/emails'
 import { useNotificationStore } from '../../stores/notification'
+import { useConfirm } from '../../composables/useConfirm'
 import type { Email } from '../../api/types'
 
 const route = useRoute()
 const router = useRouter()
 const notification = useNotificationStore()
+const { confirm } = useConfirm()
 const loading = ref(true)
 const retrying = ref(false)
+const cancelling = ref(false)
 const email = ref<Email | null>(null)
 const activeTab = ref<'html' | 'text'>('html')
 const contentRedacted = computed(() =>
@@ -44,13 +47,42 @@ async function retryEmail() {
   }
 }
 
-// Brand status mapping: delivered=green, failed/bounced=red, waiting states
-// (queued/pending/processing/scheduled)=yellow, sent=neutral off-white.
+// Cancel a scheduled email before it goes out. The backend rejects anything
+// not in scheduled status, so the confirm gate and the button guard agree.
+async function cancelEmail() {
+  if (!email.value || cancelling.value) return
+  const confirmed = await confirm({
+    title: 'Cancel Scheduled Email',
+    message: 'Cancel this scheduled email? It will not be sent.',
+    confirmText: 'Cancel Email',
+    variant: 'danger',
+  })
+  if (!confirmed) return
+  cancelling.value = true
+  try {
+    const res = await emailsApi.cancel(email.value.uuid)
+    email.value.status = res.data.data.status as Email['status']
+    email.value.error_message = 'cancelled by sender'
+    notification.success('Email cancelled')
+  } catch (e: any) {
+    if (e?.response?.status === 404) {
+      email.value = null
+    } else {
+      const msg = e.response?.data?.error?.message || 'Failed to cancel email'
+      notification.error(msg)
+    }
+  } finally {
+    cancelling.value = false
+  }
+}
+
+// Brand status mapping: delivered=green, failed/bounced/cancelled=red, waiting
+// states (queued/pending/processing/scheduled)=yellow, sent=neutral off-white.
 function statusBadgeClass(status: string) {
   switch (status) {
     case 'delivered': return 'badge badge-success'
     case 'sent': return 'badge badge-secondary'
-    case 'failed': case 'bounced': return 'badge badge-danger'
+    case 'failed': case 'bounced': case 'cancelled': return 'badge badge-danger'
     case 'pending': case 'queued': case 'processing': case 'scheduled': return 'badge badge-warning'
     case 'suppressed': return 'badge badge-neutral'
     default: return 'badge'
@@ -84,6 +116,14 @@ function parseHeaders(json: string): Record<string, string> | null {
           @click="retryEmail"
         >
           {{ retrying ? 'Retrying...' : 'Retry' }}
+        </button>
+        <button
+          v-if="email && email.status === 'scheduled'"
+          class="btn btn-danger"
+          :disabled="cancelling"
+          @click="cancelEmail"
+        >
+          {{ cancelling ? 'Cancelling...' : 'Cancel' }}
         </button>
         <button class="btn btn-secondary" @click="router.push('/emails')">Back to Emails</button>
       </div>

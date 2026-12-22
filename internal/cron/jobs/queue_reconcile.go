@@ -62,20 +62,39 @@ type ScheduleConsult interface {
 // task). The retry worker only covers status=failed and the user retry endpoint
 // only accepts failed, so a queued email with no task would sit forever.
 //
+// A second pass heals scheduled sends the same way: a transactional send with
+// a future send_at waits in status=scheduled with a delayed task under the
+// deterministic ID and its due time in scheduled_at — if Redis loses that
+// task the row would sit forever, so it is re-enqueued at its own due time
+// via EnqueueEmailSendAt (ProcessIn clamps a past-due time to immediate).
+// Cancelled or failed rows are out of scope: the scan only matches
+// status='scheduled', and a delayed task arriving for a row that left that
+// status no-ops at the claim (ClaimForProcessing only claims queued or
+// processing rows).
+//
 // Detection leans on the deterministic task ID (worker.EmailSendTaskID): a task
 // in any live state (pending, active, scheduled, retry) means the email is
 // merely waiting on a backlog and is left alone. Only ErrTaskNotFound (or a
 // dead-lettered task holding the ID) triggers a re-enqueue.
 //
 // Guard rails:
-//   - only rows with status='queued' AND updated_at older than stuckFor are
-//     considered, so a message being processed right now never matches;
-//   - the claim is a CAS (UPDATE ... WHERE status='queued' AND updated_at <
+//   - only rows with status='queued' or status='scheduled' AND updated_at
+//     older than stuckFor are considered, so a message being processed right
+//     now never matches;
+//   - the claim is a CAS (UPDATE ... WHERE status=... AND updated_at <
 //     cutoff), which both re-arms the window and makes two concurrent
-//     reconcilers (server + replica) enqueue at most once;
+//     reconcilers (server + replica) enqueue at most once; the scheduled pass
+//     keeps status='scheduled' — the delayed task itself carries the timing —
+//     instead of flipping it;
 //   - emails that belong to a campaign are skipped: paused campaigns release
 //     messages to queued with no task by design (Resume re-dispatches them),
-//     and the campaign-restart sweep owns stuck campaigns.
+//     and the campaign-restart sweep owns stuck campaigns;
+//   - the scheduled pass never falls back to the immediate enqueue: a
+//     producer without the scheduled variant is skipped with a warning, since
+//     EnqueueEmailSend would deliver a future-scheduled message now;
+//   - the scheduled pass does not consult the SF-08 per-recipient schedule:
+//     that is a post-queue retry mechanic, while a pre-queue scheduled send's
+//     due time is its own scheduled_at.
 type QueueReconcileJob struct {
 	db        *gorm.DB
 	producer  SendEnqueuer
@@ -212,6 +231,106 @@ func (j *QueueReconcileJob) ReconcileOnce(_ context.Context) (int, error) {
 		}
 		requeued++
 		logger.Info("queue-reconcile: re-enqueued lost email", "email_id", em.ID)
+	}
+
+	// Second pass: heal scheduled sends whose delayed task was lost. A
+	// separate query, so the queued batch above is unaffected.
+	scheduled, err := j.reconcileScheduled(cutoff)
+	requeued += scheduled
+	if err != nil {
+		return requeued, err
+	}
+	return requeued, nil
+}
+
+// reconcileScheduled is the scheduled-send half of the sweep: it heals
+// transactional scheduled sends whose delayed asynq task was lost (Redis
+// flush, crash between the status=scheduled update and the ProcessIn enqueue,
+// manually deleted task). The row carries its due time in scheduled_at and
+// its task under the deterministic ID — if the task is gone the row would
+// wait forever, so it is re-enqueued at its own due time. The claim keeps
+// status='scheduled' (the delayed task itself carries the timing) and re-arms
+// the stale window.
+func (j *QueueReconcileJob) reconcileScheduled(cutoff time.Time) (int, error) {
+	var scheduled []models.Email
+	if err := j.db.
+		Where("status = ? AND updated_at < ?", models.EmailStatusScheduled, cutoff).
+		Order("updated_at ASC").
+		Limit(j.batchSize).
+		Find(&scheduled).Error; err != nil {
+		return 0, err
+	}
+
+	requeued := 0
+	for i := range scheduled {
+		em := &scheduled[i]
+		// Campaign mail: paused campaigns release messages to queued without a
+		// task on purpose; the campaign machinery owns this lifecycle.
+		var campaignLinks int64
+		if err := j.db.Model(&models.CampaignMessage{}).
+			Where("email_id = ?", em.ID).Count(&campaignLinks).Error; err != nil {
+			logger.Warn("queue-reconcile: failed to check campaign link", "email_id", em.ID, "error", err)
+			continue
+		}
+		if campaignLinks > 0 {
+			continue
+		}
+
+		if info, err := j.inspector.GetTaskInfo(queues.Transactional, queues.EmailSendTaskID(em.ID)); err == nil {
+			// A dead-lettered task holding the ID would strand the scheduled
+			// email forever (the producer clears it on re-enqueue); live
+			// states merely wait for their send time.
+			if info.State != asynq.TaskStateArchived && info.State != asynq.TaskStateCompleted {
+				continue
+			}
+		} else if !errors.Is(err, asynq.ErrTaskNotFound) {
+			// Redis unavailable: skip this tick rather than mass re-enqueue.
+			logger.Warn("queue-reconcile: task lookup failed", "email_id", em.ID, "error", err)
+			continue
+		}
+
+		if em.ScheduledAt == nil {
+			// Defensive: service.Send only stores status=scheduled with a
+			// future send_at, so a scheduled row without a due time should
+			// not exist.
+			logger.Warn("queue-reconcile: scheduled email has no send time", "email_id", em.ID)
+			continue
+		}
+
+		// SF-08 does not apply here: the per-recipient schedule is a
+		// post-queue retry mechanic, while a pre-queue scheduled send's due
+		// time is its own scheduled_at.
+
+		// Only the scheduled variant may re-enqueue: an immediate
+		// EnqueueEmailSend would deliver a future-scheduled message now, so a
+		// producer without it is skipped — never a premature send.
+		se, ok := j.producer.(ScheduledSendEnqueuer)
+		if !ok {
+			logger.Warn("queue-reconcile: producer cannot re-enqueue scheduled emails at their send time", "email_id", em.ID)
+			continue
+		}
+
+		// CAS the claim: only a row still scheduled and still stale wins. The
+		// status must not flip (the delayed task itself carries the timing)
+		// and the updated_at bump re-arms the window so a failed enqueue
+		// retries on a later tick instead of hot-looping.
+		claim := j.db.Model(&models.Email{}).
+			Where("id = ? AND status = ? AND updated_at < ?", em.ID, models.EmailStatusScheduled, cutoff).
+			Update("updated_at", time.Now())
+		if claim.Error != nil {
+			logger.Warn("queue-reconcile: claim failed", "email_id", em.ID, "error", claim.Error)
+			continue
+		}
+		if claim.RowsAffected == 0 {
+			continue // another reconciler (or the worker) got there first
+		}
+		if err := se.EnqueueEmailSendAt(em.ID, "", *em.ScheduledAt); err != nil {
+			logger.Error("queue-reconcile: failed to re-enqueue lost scheduled email", "email_id", em.ID, "error", err)
+			continue
+		}
+		requeued++
+		logger.Info("queue-reconcile: re-enqueued lost scheduled email at its send time",
+			"email_id", em.ID, "due", em.ScheduledAt.UTC().Format(time.RFC3339))
 	}
 	return requeued, nil
 }

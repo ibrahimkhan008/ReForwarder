@@ -35,6 +35,7 @@ const (
 	EmailStatusFailed     EmailStatus = "failed"
 	EmailStatusSuppressed EmailStatus = "suppressed"
 	EmailStatusScheduled  EmailStatus = "scheduled"
+	EmailStatusCancelled  EmailStatus = "cancelled"
 )
 
 // EmailProvenanceSystemForward stamps a transactional Email row that the
@@ -107,6 +108,7 @@ type Email struct {
 	ErrorMessage string      `json:"error_message"`
 	RetryCount   int         `json:"retry_count" gorm:"default:0;not null"`
 	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
 	SentAt       *time.Time  `json:"sent_at"`
 	ScheduledAt  *time.Time  `json:"scheduled_at"`
 	Provider     string      `json:"provider,omitempty" gorm:"index;size:32"`

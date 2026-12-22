@@ -377,6 +377,20 @@ func (h *EmailHandler) Retry(c *okapi.Context, req *GetEmailRequest) error {
 	return ok(c, resp)
 }
 
+// Cancel cancels a scheduled (send_at) email before it enters the delivery queue.
+func (h *EmailHandler) Cancel(c *okapi.Context, req *GetEmailRequest) error {
+	userID := c.GetInt("user_id")
+	scope := getScope(c)
+	resp, err := h.service.CancelScheduledEmail(req.ID, uint(userID), scope.WorkspaceID)
+	if err != nil {
+		if err.Error() == "email not found" {
+			return c.AbortNotFound(err.Error())
+		}
+		return c.AbortBadRequest(err.Error())
+	}
+	return ok(c, resp)
+}
+
 // Dev mode handlers
 func (h *EmailHandler) DevList(c *okapi.Context, req *ListRequest) error {
 	page, size, offset := normalizePageParams(req.Page, req.Size)

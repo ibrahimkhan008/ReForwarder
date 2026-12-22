@@ -309,7 +309,6 @@ Planning details live in `docs/project/`: [FEATURE_INVENTORY.md](docs/project/FE
 ### To-dos
 
 - [ ] [RF-F029] Custom tracking domain
-- [ ] [RF-F048] Transactional scheduled send (API send_at) — broken end-to-end (GAP-01 remainder)
 - [ ] [RF-F056] Webhook test-fire endpoint
 - [ ] [RF-F057] Bounce classification analytics surface (classification counts)
 - [ ] [RF-F061] UTM auto-tagging of campaign links
@@ -388,6 +387,7 @@ _None._
 - [x] [RF-F045] Manual retry (POST /emails/{id}/retry + dashboard retry button)
 - [x] [RF-F046] queue_reconcile — lost-task healing cron
 - [x] [RF-F047] Campaign scheduled sends (scheduled_at + campaign-scheduler cron)
+- [x] [RF-F048] Transactional scheduled send end-to-end (GAP-01): `POST /emails/{id}/cancel` (owner-only, CAS scheduled→cancelled, delayed task no-ops on arrival) + queue_reconcile healing of lost delayed tasks for `scheduled` rows + dashboard Cancel affordance (2026-12-23)
 - [x] [RF-F049] Campaign pause / cancel / resume with send-time re-check
 - [x] [RF-F050] Queue administration (admin API, dashboard Jobs view, dead-letter gauge)
 - [x] [RF-F051] Bounce handling — 14-class failure classifier + SMTP-path hard-bounce chain

@@ -86,7 +86,7 @@ export interface Email {
   headers_json: string
   list_unsubscribe_url: string
   list_unsubscribe_post: boolean
-  status: 'pending' | 'queued' | 'processing' | 'sent' | 'failed' | 'suppressed' | 'scheduled'
+  status: 'pending' | 'queued' | 'processing' | 'sent' | 'failed' | 'suppressed' | 'scheduled' | 'cancelled'
   error_message: string
   retry_count: number
   created_at: string

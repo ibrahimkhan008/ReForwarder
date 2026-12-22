@@ -6,6 +6,9 @@ export interface RetryResponse {
   status: string
 }
 
+// Cancel shares the retry endpoint's response shape ({ id, status }).
+export type CancelResponse = RetryResponse
+
 export interface EmailPreviewRequest {
   template: string
   language?: string
@@ -29,6 +32,9 @@ export const emailsApi = {
   },
   retry(uuid: string) {
     return api.post<ApiResponse<RetryResponse>>(`/workspaces/current/emails/${uuid}/retry`)
+  },
+  cancel(uuid: string) {
+    return api.post<ApiResponse<CancelResponse>>(`/workspaces/current/emails/${uuid}/cancel`)
   },
   preview(data: EmailPreviewRequest) {
     return api.post<ApiResponse<EmailPreviewResponse>>('/workspaces/current/emails/preview', data)

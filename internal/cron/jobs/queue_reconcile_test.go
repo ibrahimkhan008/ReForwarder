@@ -45,7 +45,7 @@ import (
 // campaign_messages rows, evaluates the = and < comparisons the job issues,
 // and applies UPDATEs so the CAS claim semantics (RowsAffected) are pinned.
 
-var qrcEmailsColumns = []string{"id", "uuid", "status", "updated_at", "sender", "recipients", "created_at"}
+var qrcEmailsColumns = []string{"id", "uuid", "status", "updated_at", "scheduled_at", "sender", "recipients", "created_at"}
 
 var qrcTableColumns = map[string][]string{
 	"emails":                qrcEmailsColumns,
@@ -109,6 +109,19 @@ func (s *qrcState) updatedAtOf(id int64) (driver.Value, bool) {
 	for _, row := range s.table["emails"] {
 		if row[idIdx] == id {
 			return row[updIdx], true
+		}
+	}
+	return nil, false
+}
+
+// statusOf returns the current status of the email with the given id.
+func (s *qrcState) statusOf(id int64) (driver.Value, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idIdx, stIdx := s.colIndex("emails", "id"), s.colIndex("emails", "status")
+	for _, row := range s.table["emails"] {
+		if row[idIdx] == id {
+			return row[stIdx], true
 		}
 	}
 	return nil, false
@@ -455,6 +468,21 @@ func (p *qrcProducer) EnqueueEmailSendAt(emailID uint, queue string, sendAt time
 	return nil
 }
 
+// qrcLegacyProducer deliberately implements only SendEnqueuer — no
+// EnqueueEmailSendAt — so the scheduled pass's no-immediate-fallback rule can
+// be pinned: a lost scheduled send must be skipped, never sent now.
+type qrcLegacyProducer struct {
+	mu       sync.Mutex
+	enqueued []uint
+}
+
+func (p *qrcLegacyProducer) EnqueueEmailSend(emailID uint, queue string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.enqueued = append(p.enqueued, emailID)
+	return nil
+}
+
 type qrcInspector struct {
 	tasks map[string]asynq.TaskState // task id -> state
 	err   error                      // when set, every lookup fails with it
@@ -473,7 +501,7 @@ func (i *qrcInspector) GetTaskInfo(queue, id string) (*asynq.TaskInfo, error) {
 
 // ---------- fixtures + tests ----------
 
-func qrcJob(t *testing.T, state *qrcState, producer *qrcProducer, inspector *qrcInspector) *QueueReconcileJob {
+func qrcJob(t *testing.T, state *qrcState, producer SendEnqueuer, inspector *qrcInspector) *QueueReconcileJob {
 	t.Helper()
 	return NewQueueReconcileJob(qrcGorm(t, state), producer, inspector)
 }
@@ -483,6 +511,17 @@ func seedQrcEmail(t *testing.T, s *qrcState, id uint, status models.EmailStatus,
 	s.insert("emails", map[string]any{
 		"id": id, "status": status, "updated_at": updatedAt,
 		"sender": "sender@example.com", "created_at": updatedAt.Add(-time.Hour),
+	})
+}
+
+// seedQrcScheduledEmail seeds a transactional scheduled send: status=scheduled
+// with its due time in scheduled_at (service.Send's scheduled path).
+func seedQrcScheduledEmail(t *testing.T, s *qrcState, id uint, updatedAt, scheduledAt time.Time) {
+	t.Helper()
+	s.insert("emails", map[string]any{
+		"id": id, "status": models.EmailStatusScheduled, "updated_at": updatedAt,
+		"scheduled_at": scheduledAt,
+		"sender":       "sender@example.com", "created_at": updatedAt.Add(-time.Hour),
 	})
 }
 
@@ -635,5 +674,143 @@ func TestQueueReconcileNilDeps(t *testing.T) {
 	j := NewQueueReconcileJob(qrcGorm(t, state), nil, nil)
 	if err := j.Run(context.Background(), nil); err != nil {
 		t.Fatalf("Run with nil deps: %v", err)
+	}
+}
+
+// ---------- scheduled-send pass ----------
+
+// A scheduled send whose delayed task vanished is re-enqueued at its own due
+// time: the heal must carry scheduled_at verbatim (the producer's ProcessIn
+// decides immediacy), keep the row scheduled, and count as requeued.
+func TestQueueReconcileHealsLostScheduledSend(t *testing.T) {
+	state := newQrcState()
+	producer := newQrcProducer()
+	inspector := &qrcInspector{tasks: map[string]asynq.TaskState{}}
+	due := qrcNow.Add(time.Hour)
+	seedQrcScheduledEmail(t, state, 31, qrcNow.Add(-2*time.Hour), due)
+
+	j := qrcJob(t, state, producer, inspector)
+	requeued, err := j.ReconcileOnce(context.Background())
+	if err != nil {
+		t.Fatalf("ReconcileOnce: %v", err)
+	}
+	if requeued != 1 {
+		t.Fatalf("expected the scheduled heal to count as requeued, got %d", requeued)
+	}
+	if len(producer.enqueued) != 1 || producer.enqueued[0] != 31 {
+		t.Fatalf("expected exactly one re-enqueue of email 31, got %v", producer.enqueued)
+	}
+	if len(producer.scheduledAt) != 1 || !producer.scheduledAt[0].Equal(due) {
+		t.Fatalf("expected the due time to be carried verbatim, got %v", producer.scheduledAt)
+	}
+	// The claim keeps the row scheduled (the delayed task carries the timing)
+	// and re-arms the window.
+	if st, _ := state.statusOf(31); st != string(models.EmailStatusScheduled) {
+		t.Fatalf("healed row must stay scheduled, got %v", st)
+	}
+	if upd, _ := state.updatedAtOf(31); upd.(time.Time).Before(qrcNow.Add(-14 * time.Minute)) {
+		t.Fatalf("claim did not refresh updated_at: %v", upd)
+	}
+}
+
+// A past-due scheduled send heals the same way: the cron passes the stored
+// due time through and the producer's ProcessIn clamps it to immediate — the
+// clamp is the producer's business, not the cron's.
+func TestQueueReconcileHealsPastDueScheduledSend(t *testing.T) {
+	state := newQrcState()
+	producer := newQrcProducer()
+	inspector := &qrcInspector{tasks: map[string]asynq.TaskState{}}
+	due := qrcNow.Add(-time.Hour)
+	seedQrcScheduledEmail(t, state, 32, qrcNow.Add(-2*time.Hour), due)
+
+	j := qrcJob(t, state, producer, inspector)
+	if _, err := j.ReconcileOnce(context.Background()); err != nil {
+		t.Fatalf("ReconcileOnce: %v", err)
+	}
+	if len(producer.enqueued) != 1 || producer.enqueued[0] != 32 {
+		t.Fatalf("expected the overdue scheduled send to be re-enqueued, got %v", producer.enqueued)
+	}
+	if len(producer.scheduledAt) != 1 || !producer.scheduledAt[0].Equal(due) {
+		t.Fatalf("expected the past due time to be passed through, got %v", producer.scheduledAt)
+	}
+}
+
+// A scheduled send whose delayed task is still live (waiting for its send
+// time) is left alone.
+func TestQueueReconcileSkipsLiveScheduledTask(t *testing.T) {
+	state := newQrcState()
+	producer := newQrcProducer()
+	inspector := &qrcInspector{tasks: map[string]asynq.TaskState{
+		queues.EmailSendTaskID(33): asynq.TaskStateScheduled,
+	}}
+	seedQrcScheduledEmail(t, state, 33, qrcNow.Add(-2*time.Hour), qrcNow.Add(time.Hour))
+
+	j := qrcJob(t, state, producer, inspector)
+	if _, err := j.ReconcileOnce(context.Background()); err != nil {
+		t.Fatalf("ReconcileOnce: %v", err)
+	}
+	if len(producer.enqueued) != 0 {
+		t.Fatalf("a live delayed task must not be re-enqueued: %v", producer.enqueued)
+	}
+	if upd, _ := state.updatedAtOf(33); !upd.(time.Time).Equal(qrcNow.Add(-2 * time.Hour)) {
+		t.Fatalf("untouched row must keep its updated_at: %v", upd)
+	}
+}
+
+// Campaign-linked scheduled rows belong to the campaign machinery, same as
+// queued ones.
+func TestQueueReconcileSkipsCampaignScheduledEmails(t *testing.T) {
+	state := newQrcState()
+	producer := newQrcProducer()
+	inspector := &qrcInspector{tasks: map[string]asynq.TaskState{}}
+	seedQrcScheduledEmail(t, state, 34, qrcNow.Add(-2*time.Hour), qrcNow.Add(time.Hour))
+	// A campaign_messages row for the email — the campaign machinery owns it.
+	state.insert("campaign_messages", map[string]any{"id": uint(78), "email_id": uint(34)})
+
+	j := qrcJob(t, state, producer, inspector)
+	if _, err := j.ReconcileOnce(context.Background()); err != nil {
+		t.Fatalf("ReconcileOnce: %v", err)
+	}
+	if len(producer.enqueued) != 0 {
+		t.Fatalf("campaign scheduled email must be skipped: %v", producer.enqueued)
+	}
+}
+
+// A producer without the scheduled variant must not fall back to the
+// immediate enqueue — that would deliver a future-scheduled message now. The
+// pass warns and leaves the row for a later tick (or a capable producer).
+func TestQueueReconcileScheduledSendNeedsScheduledEnqueuer(t *testing.T) {
+	state := newQrcState()
+	producer := &qrcLegacyProducer{}
+	inspector := &qrcInspector{tasks: map[string]asynq.TaskState{}}
+	seedQrcScheduledEmail(t, state, 35, qrcNow.Add(-2*time.Hour), qrcNow.Add(time.Hour))
+
+	j := qrcJob(t, state, producer, inspector)
+	if _, err := j.ReconcileOnce(context.Background()); err != nil {
+		t.Fatalf("ReconcileOnce: %v", err)
+	}
+	if len(producer.enqueued) != 0 {
+		t.Fatalf("immediate fallback must never fire for a scheduled send: %v", producer.enqueued)
+	}
+	// Skipped before the claim: the stale window stays armed for a later tick.
+	if upd, _ := state.updatedAtOf(35); !upd.(time.Time).Equal(qrcNow.Add(-2 * time.Hour)) {
+		t.Fatalf("skipped row must keep its updated_at: %v", upd)
+	}
+}
+
+// A scheduled row inside the stuckFor window is not the reconcile's business
+// yet: its delayed task may simply not have come due.
+func TestQueueReconcileOnlyStaleScheduledRows(t *testing.T) {
+	state := newQrcState()
+	producer := newQrcProducer()
+	inspector := &qrcInspector{tasks: map[string]asynq.TaskState{}}
+	seedQrcScheduledEmail(t, state, 36, qrcNow.Add(-2*time.Minute), qrcNow.Add(time.Hour))
+
+	j := qrcJob(t, state, producer, inspector)
+	if _, err := j.ReconcileOnce(context.Background()); err != nil {
+		t.Fatalf("ReconcileOnce: %v", err)
+	}
+	if len(producer.enqueued) != 0 {
+		t.Fatalf("fresh scheduled emails must not be touched: %v", producer.enqueued)
 	}
 }

@@ -78,6 +78,22 @@ func (r *EmailRepository) ClaimForRetry(id uint) (bool, error) {
 	return res.RowsAffected > 0, res.Error
 }
 
+// ClaimCancelScheduled atomically claims a scheduled email for cancellation
+// (R-26): status flips scheduled→cancelled and the error message records the
+// cancellation in one UPDATE. A user cancel and the delayed task firing at due
+// time — or two concurrent cancels — can therefore never both claim the row:
+// only the claimant whose UPDATE matched (RowsAffected > 0) proceeds. Returns
+// false when the row was no longer scheduled — another claimant won.
+func (r *EmailRepository) ClaimCancelScheduled(id uint) (bool, error) {
+	res := r.db.Model(&models.Email{}).
+		Where("id = ? AND status = ?", id, models.EmailStatusScheduled).
+		Updates(map[string]interface{}{
+			"status":        models.EmailStatusCancelled,
+			"error_message": "cancelled by sender",
+		})
+	return res.RowsAffected > 0, res.Error
+}
+
 // ClaimFailedForProcessing claims a failed email for an immediate synchronous
 // send attempt (R-26): failed→processing in one UPDATE, so two pollers (or a
 // poller and a user retry racing the send) cannot both deliver the same row.
@@ -239,6 +255,7 @@ var statusFlagValues = map[string]models.EmailStatus{
 	"failed":     models.EmailStatusFailed,
 	"suppressed": models.EmailStatusSuppressed,
 	"scheduled":  models.EmailStatusScheduled,
+	"cancelled":  models.EmailStatusCancelled,
 }
 
 // statusFlagConds builds the OR'd predicate for the message-history status

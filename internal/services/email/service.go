@@ -1605,6 +1605,52 @@ func (s *Service) RetryEmail(emailUUID string, userID uint, workspaceID *uint) (
 	})
 }
 
+// CancelScheduledEmail cancels a scheduled (send_at) email before it enters
+// the delivery queue. Only the owner can cancel, and only while the row is
+// still "scheduled".
+func (s *Service) CancelScheduledEmail(emailUUID string, userID uint, workspaceID *uint) (*SendResponse, error) {
+	em, err := s.emailRepo.FindByUUID(emailUUID)
+	if err != nil {
+		return nil, fmt.Errorf("email not found")
+	}
+	if em.UserID != userID {
+		return nil, fmt.Errorf("email not found")
+	}
+	// When called from a workspace-scoped context, verify the email belongs
+	// to that workspace.
+	if workspaceID != nil {
+		if em.WorkspaceID == nil || *em.WorkspaceID != *workspaceID {
+			return nil, fmt.Errorf("email not found")
+		}
+	}
+	if em.Status != models.EmailStatusScheduled {
+		return nil, fmt.Errorf("only scheduled emails can be cancelled")
+	}
+
+	// Claim the cancel atomically (R-26): the scheduled→cancelled flip happens
+	// in one UPDATE, so a user cancel and the delayed task firing at due time
+	// (or two concurrent cancels) can never both claim this email. The loser
+	// gets the conflict error.
+	claimed, err := s.emailRepo.ClaimCancelScheduled(em.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to claim email for cancel: %w", err)
+	}
+	if !claimed {
+		return nil, fmt.Errorf("only scheduled emails can be cancelled")
+	}
+	em.Status = models.EmailStatusCancelled
+	em.ErrorMessage = "cancelled by sender"
+
+	// No message-history event is recorded: the emailhistory recorder has no
+	// event kind for a cancel, so the cancellation rides the row's
+	// error_message instead.
+
+	// The delayed queue task stays enqueued until its due time; it no-ops
+	// then, because ClaimForProcessing only claims queued/processing rows and
+	// this row is now cancelled — it can never re-enter the send path.
+	return &SendResponse{ID: em.UUID, Status: em.Status}, nil
+}
+
 // RenderTemplate resolves a template by ID or name and renders it with the given data,
 // returning the rendered subject, HTML, and text without sending.
 func (s *Service) RenderTemplate(userID uint, workspaceID *uint, templateID *uint, templateName, language string, data map[string]any) (*RenderedTemplate, error) {
