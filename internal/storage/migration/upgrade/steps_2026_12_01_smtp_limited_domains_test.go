@@ -35,24 +35,36 @@ func TestSMTPCredentialLimitedDomainsBackfill(t *testing.T) {
 	if dsn == "" {
 		dsn = "host=localhost user=posta password=posta dbname=posta port=5432 sslmode=disable"
 	}
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+		Logger:                                   logger.Default.LogMode(logger.Silent),
+		DisableForeignKeyConstraintWhenMigrating: true,
+	})
 	if err != nil {
 		t.Skipf("skipping: no test database available: %v", err)
 	}
-	if err := db.AutoMigrate(&models.SMTPCredential{}); err != nil {
+	// Migrate the parent users table too: on a fresh database (CI) nothing
+	// else has created it, and on a shared one the smtp_credentials FK to
+	// users may already exist — so seed a real user and reference its ID
+	// instead of assuming any fixed user ID exists.
+	if err := db.AutoMigrate(&models.User{}, &models.SMTPCredential{}); err != nil {
 		t.Skipf("skipping: cannot migrate test schema: %v", err)
 	}
 	tx := db.Begin()
 	t.Cleanup(func() { tx.Rollback() })
+
+	seedUser := models.User{Email: "backfill-seed@example.test", PasswordHash: "x", Name: "backfill seed"}
+	if err := tx.Create(&seedUser).Error; err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
 
 	// Seed the legacy shapes: a single-scope credential with a scoped domain
 	// (the row the backfill targets), a single-scope credential with an empty
 	// domain (nothing to allowlist — stays single, fail-closed), and a
 	// multiple-scope credential (untouched).
 	rows := []models.SMTPCredential{
-		{WorkspaceID: 3, UserID: 7, Name: "legacy", Username: "backfill.single", DomainScope: "single", Domain: "Legacy.Example"},
-		{WorkspaceID: 3, UserID: 7, Name: "degenerate", Username: "backfill.empty", DomainScope: "single", Domain: ""},
-		{WorkspaceID: 3, UserID: 7, Name: "multi", Username: "backfill.multi", DomainScope: "multiple"},
+		{WorkspaceID: 3, UserID: seedUser.ID, Name: "legacy", Username: "backfill.single", DomainScope: "single", Domain: "Legacy.Example"},
+		{WorkspaceID: 3, UserID: seedUser.ID, Name: "degenerate", Username: "backfill.empty", DomainScope: "single", Domain: ""},
+		{WorkspaceID: 3, UserID: seedUser.ID, Name: "multi", Username: "backfill.multi", DomainScope: "multiple"},
 	}
 	for i := range rows {
 		if err := tx.Create(&rows[i]).Error; err != nil {
