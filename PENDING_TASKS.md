@@ -23,7 +23,21 @@ green. Local evidence on the same content had already shown: uncapped lint
 0 issues, `go vet ./...` clean, `go test ./... -count=1` ok (66 packages,
 0 FAIL).
 
-## Pending task 2 — finish RF-F033 limited-domain bindings (`smtp-round3-wip`)
+## ~~Pending task 2~~ DONE — RF-F033 limited-domain bindings finished and merged
+
+Completed 2026-12-23 on the new machine (branch `smtp-round3-wip`, merged to
+`main`): the backend slice was already complete in the branch; the pre-shift
+coordinator run verified the full dockerized gate (`go vet ./...` exit 0,
+`go test ./... -count=1` 66 packages ok, 0 FAIL) plus the frontend suite
+(page spec 27/27, `vue-tsc` clean), reconciled three unparam-fix collisions
+from the lint sweep, and extended the RF-F033 row in
+`docs/project/FEATURE_INVENTORY.md` (2026-12-22 entry). Visual acceptance
+(dashboard `:9000`): Multiple/Limited wizard with the free-text allowlist
+textarea, created "Team Uplink" limited on UNVERIFIED domains, list row
+renders `domains: …`. Live SMTP enforcement proof (local stack):
+allowlisted-but-unverified sender accepted `250` on BOTH :2526 and :587;
+non-listed sender refused `550 5.7.1 "sender domain not allowed for this
+credential"` on both. Original checklist for the record:
 
 Checkout `smtp-round3-wip`, then:
 
