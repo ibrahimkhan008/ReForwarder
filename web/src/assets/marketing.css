@@ -1,0 +1,177 @@
+/* ─── Marketing site layer ─── */
+/* Public landing pages (/, /pricing, /features, …) share the dashboard token
+   system from styles.css and add the marketing layout primitives here: the
+   hairline-bordered max-width frame, display typography, and bordered grids.
+   Visual language ported from the Reloop marketing shell (Apache-2.0, see
+   THIRD_PARTY_NOTICES.md). Consumes only semantic tokens — no hardcoded
+   colors outside theme-aware rgba() overlays. */
+
+.mk-frame {
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  border-inline: 1px solid var(--border-primary);
+}
+@media (min-width: 768px) {
+  .mk-frame {
+    max-width: 80rem;
+  }
+}
+
+.mk-page {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+/* Hero and section rhythm */
+.mk-hero {
+  padding: 5.5rem 1.5rem 5rem;
+  text-align: center;
+}
+@media (min-width: 640px) {
+  .mk-hero {
+    padding: 9rem 2rem 6rem;
+  }
+}
+@media (min-width: 1024px) {
+  .mk-hero {
+    padding: 11rem 3rem 7rem;
+  }
+}
+
+.mk-section {
+  padding: 4rem 1.5rem;
+}
+@media (min-width: 640px) {
+  .mk-section {
+    padding: 6rem 2rem;
+  }
+}
+
+.mk-eyebrow {
+  font-size: 0.875rem;
+  color: var(--text-tertiary);
+}
+
+.mk-h1 {
+  font-weight: 600;
+  font-size: 2.5rem;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+@media (min-width: 768px) {
+  .mk-h1 {
+    font-size: 3.75rem;
+  }
+}
+
+.mk-h2 {
+  font-weight: 600;
+  font-size: 1.875rem;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+@media (min-width: 768px) {
+  .mk-h2 {
+    font-size: 2.75rem;
+  }
+}
+
+.mk-h3 {
+  font-weight: 600;
+  font-size: 1.125rem;
+  letter-spacing: -0.01em;
+}
+
+.mk-lead {
+  margin-top: 1.25rem;
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  color: var(--text-secondary);
+  text-wrap: balance;
+}
+
+/* Bordered feature grids: cells share hairlines instead of gaps */
+.mk-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  border-top: 1px solid var(--border-primary);
+  border-left: 1px solid var(--border-primary);
+}
+@media (min-width: 768px) {
+  .mk-grid.mk-grid-2 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .mk-grid.mk-grid-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .mk-grid.mk-grid-4 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.mk-cell {
+  border-right: 1px solid var(--border-primary);
+  border-bottom: 1px solid var(--border-primary);
+  padding: 1.75rem 1.5rem;
+  background: var(--bg-primary);
+}
+
+/* Code / terminal blocks */
+.mk-code {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md, 12px);
+  padding: 1.25rem 1.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  color: var(--text-primary);
+  overflow-x: auto;
+  text-align: left;
+}
+
+/* Footer link rows (hairline-separated, like the source footer grid) */
+.mk-footer-link {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  border-bottom: 1px solid var(--border-primary);
+  font-size: 14px;
+  color: var(--text-secondary);
+  transition: color 0.15s ease;
+}
+.mk-footer-link:hover {
+  color: var(--text-primary);
+}
+
+/* Marketing header nav */
+.mk-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-primary);
+}
+.mk-nav-link {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.mk-nav-link:hover,
+.mk-nav-link.router-link-active {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+/* FAQ rows */
+.mk-faq-item {
+  border-bottom: 1px solid var(--border-primary);
+  padding: 1.5rem 0;
+}

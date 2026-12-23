@@ -155,6 +155,32 @@ const routes = [
     ],
   },
   {
+    // Public marketing site. Shares the '/' base with the authed dashboard
+    // parent above — vue-router resolves '/' to the dashboard (its only
+    // empty-path child) while every marketing child owns a distinct path.
+    // Anonymous visitors hitting '/' are redirected to the marketing home in
+    // beforeEach instead of straight to login.
+    path: '/',
+    component: () => import('../layouts/MarketingLayout.vue'),
+    children: [
+      { path: 'home', name: 'marketing-home', component: () => import('../views/marketing/HomePage.vue'), meta: { title: 'Self-hosted email infrastructure' } },
+      { path: 'features', name: 'marketing-features', component: () => import('../views/marketing/FeaturesPage.vue'), meta: { title: 'Features' } },
+      { path: 'features/:slug', name: 'marketing-feature-detail', component: () => import('../views/marketing/FeatureDetailPage.vue'), meta: { title: 'Feature' } },
+      { path: 'self-host', name: 'marketing-self-host', component: () => import('../views/marketing/SelfHostPage.vue'), meta: { title: 'Self-host' } },
+      { path: 'developers', name: 'marketing-developers', component: () => import('../views/marketing/DevelopersPage.vue'), meta: { title: 'Developers' } },
+      { path: 'pricing', name: 'marketing-pricing', component: () => import('../views/marketing/PricingPage.vue'), meta: { title: 'Pricing' } },
+      { path: 'open-source', name: 'marketing-open-source', component: () => import('../views/marketing/OpenSourcePage.vue'), meta: { title: 'Why open source' } },
+      { path: 'use-cases', name: 'marketing-use-cases', component: () => import('../views/marketing/UseCasesPage.vue'), meta: { title: 'Use cases' } },
+      { path: 'about', name: 'marketing-about', component: () => import('../views/marketing/AboutPage.vue'), meta: { title: 'About' } },
+      { path: 'contact', name: 'marketing-contact', component: () => import('../views/marketing/ContactPage.vue'), meta: { title: 'Contact' } },
+      { path: 'blog', name: 'marketing-blog', component: () => import('../views/marketing/BlogPage.vue'), meta: { title: 'Blog' } },
+      { path: 'changelog', name: 'marketing-changelog', component: () => import('../views/marketing/ChangelogPage.vue'), meta: { title: 'Changelog' } },
+      { path: 'privacy', name: 'marketing-privacy', component: () => import('../views/marketing/LegalPage.vue'), meta: { title: 'Privacy policy' } },
+      { path: 'terms', name: 'marketing-terms', component: () => import('../views/marketing/LegalPage.vue'), meta: { title: 'Terms of service' } },
+      { path: 'security', name: 'marketing-security', component: () => import('../views/marketing/LegalPage.vue'), meta: { title: 'Security' } },
+    ],
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('../views/NotFound.vue'),
@@ -171,6 +197,12 @@ router.beforeEach(async (to) => {
   const auth = useAuthStore()
 
   if (to.meta.auth && !auth.isAuthenticated) {
+    // The app root doubles as the signed-out landing: show the marketing home
+    // instead of forcing a login screen for the bare URL. Every other authed
+    // path still bounces to login.
+    if (!to.name || to.name === 'dashboard') {
+      return { name: 'marketing-home' }
+    }
     return { name: 'login' }
   }
   if (to.meta.guest && auth.isAuthenticated) {
