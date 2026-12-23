@@ -12,7 +12,7 @@
 - **Re-verification rule.** Audit statuses are historical (research baseline `a6f1681` → `6d2d7c0`, 2026-11-05). Before starting any item, re-verify its state at HEAD — `todo.md` §0. Where this file says *verified at HEAD*, the check was run on 2026-11-06 at `0f52636`; file:line evidence marked *audit* is quoted from the roadmap suite as of its stated baseline.
 - **Decision gates.** GAP-15 is a **product-decision gate** (decide intent before code); GAP-36 is **verify-first** (resolve its NV items before building); the Option B Phase 0 programme is **architecture-only** (no production code, schema, dependency or destructive changes; cite exact files/symbols; label facts vs recommendations vs assumptions).
 
-**Counts:** P0 × 5 · P1 × 34 · P2 × 24 · P3 × 18 · In Progress × 12 · In Review × 0 — 91 tasks. (2026-11-07 P3-5 misc wave: RF-F102 closed — its dead client methods were removed, see the closed list; RF-F104's duplication half landed and the residual moved to In Progress. 2026-11-07 OB-3 wave W1: RF-B120 To-do → In Progress — the entry stays in its P1 section per the standing OB-2 precedent of annotating the phase entry in place. 2026-11-08 OB-4 wave W1: RF-B121 To-do → In Progress — seam wave landed, servers pending; annotated in place per the same precedent. 2026-11-08 OB-4 waves W2/W3/W4: RF-B121 stays In Progress — the IMAP/POP3 server packages, the four-port gated listener wiring with graceful shutdown, the POSTA_IMAP_*/POSTA_POP3_* config + validation, security-engine limiter integration and audit-event emission landed (W4 also repaired two W2 defects and added the missing IMAP test suites); UIDVALIDITY-driven sync and the compatibility matrix remain. **2026-11-12 final reconciliation (HEAD `ee38ca8`):** RF-B121 and RF-B122 → **Done** (closed in place with the recorded OB-4/OB-5 close-out evidence); RF-B118 → **In Progress** (OB-1 landed, commit `cdfa066`; GAP-48 + alignment checks remain); RF-B119/RF-B120/RF-B123/RF-B124/RF-B125 stay **In Progress** with landed slices annotated and named residuals; RF-B126 Done (evaluation produced); GAP-47 and GAP-52 closed in place. The programme-wide what-added/done/will-be-done/incomplete accounting lives in `todo.md` Track A. The Phase-0 architecture rows RF-B101–RF-B117 (17 rows) were likewise still marked To-do although Phase 0 closed 2026-11-07 (commit `92378f6`) — all marked Done with dated evidence this reconciliation.)
+**Counts:** P0 × 5 · P1 × 34 · P2 × 24 · P3 × 18 · In Progress × 12 · In Review × 0 — 91 tasks. (2026-12-23 close-out waves: RF-F048 (GAP-01) and GAP-05, GAP-14, RF-F056 (GAP-18 residual), GAP-24, GAP-27, RF-F076 (GAP-29), GAP-31 → **Done** — 8 entries; the header counts above are historical, per-row statuses are current. 2026-11-07 P3-5 misc wave: RF-F102 closed — its dead client methods were removed, see the closed list; RF-F104's duplication half landed and the residual moved to In Progress. 2026-11-07 OB-3 wave W1: RF-B120 To-do → In Progress — the entry stays in its P1 section per the standing OB-2 precedent of annotating the phase entry in place. 2026-11-08 OB-4 wave W1: RF-B121 To-do → In Progress — seam wave landed, servers pending; annotated in place per the same precedent. 2026-11-08 OB-4 waves W2/W3/W4: RF-B121 stays In Progress — the IMAP/POP3 server packages, the four-port gated listener wiring with graceful shutdown, the POSTA_IMAP_*/POSTA_POP3_* config + validation, security-engine limiter integration and audit-event emission landed (W4 also repaired two W2 defects and added the missing IMAP test suites); UIDVALIDITY-driven sync and the compatibility matrix remain. **2026-11-12 final reconciliation (HEAD `ee38ca8`):** RF-B121 and RF-B122 → **Done** (closed in place with the recorded OB-4/OB-5 close-out evidence); RF-B118 → **In Progress** (OB-1 landed, commit `cdfa066`; GAP-48 + alignment checks remain); RF-B119/RF-B120/RF-B123/RF-B124/RF-B125 stay **In Progress** with landed slices annotated and named residuals; RF-B126 Done (evaluation produced); GAP-47 and GAP-52 closed in place. The programme-wide what-added/done/will-be-done/incomplete accounting lives in `todo.md` Track A. The Phase-0 architecture rows RF-B101–RF-B117 (17 rows) were likewise still marked To-do although Phase 0 closed 2026-11-07 (commit `92378f6`) — all marked Done with dated evidence this reconciliation.)
 
 **Closed items intentionally absent (do not re-create):** RF-F102 dead admin API client methods (removed 2026-11-07, CA-02 wave — `listApiKeys`/`revokeApiKey`/`listEmails` deleted from `web/src/api/admin.ts` with their type imports; KNOWN_DRIFT allowances removed from `web/src/api/admin.spec.ts`; no backend routes exist and none are wanted — key admin lives in workspace scope per RF-F010) · GAP-39 timezone sending (done, `6d2d7c0`) · GAP-44 per-API-key rate limits (RF-F011 Done, landed `f5f0e92`) · GAP-50 backup/restore (RF-F095 Done, `pg_dump` CronJob + restore runbook, `7f445f2`) · GAP-02 core / GAP-07 core / GAP-18 replay / GAP-28 campaign half (landed `6d2d7c0`; only residuals tracked) · GAP-01 atomic-claims half (landed `7f445f2`; only cancel + reconcile coverage tracked). Already-delivered record: `todo.md` §"Already delivered", `05-implementation-roadmap.md` §7.
 
@@ -483,17 +483,17 @@ Wave W2 evidence addendum (2026-11-08, the IMAP wave's own scripted-client matri
 
 - **Priority:** P1
 - **Category:** delivery-queue
-- **Workflow status:** To-do
+- **Workflow status:** Done (2026-12-23)
 - **Refs:** GAP-05 · INF-031 · complexity M (2.85) · `05-implementation-roadmap.md` §4 · → OB Phase 1 (folds into RF-B118)
 - **Description:** `Idempotency-Key` header on send/batch endpoints with a keyed dedup store and result replay, so client-level retries before enqueue cannot double-send. Internal deterministic-TaskID dedup landed `a6f1681` (`producer.go:47-101`) but does not protect caller-level retries before enqueue (grep clean for `Idempotency-Key`, audit-H).
 - **Acceptance criteria:**
-  - [ ] `Idempotency-Key` accepted on `POST /emails/send`, `/emails/send-template`, `/emails/batch`
-  - [ ] `(workspace_id, key) → email_id/result` persisted with a unique index; a conflicting replay returns the stored result
-  - [ ] Two concurrent identical-key requests return the same `email_id` (test); a different key creates a new email
-  - [ ] Keys expire via the existing retention cron; keys are workspace-scoped (no cross-tenant replay)
-  - [ ] Interplay with deterministic-TaskID dedup tested; opt-in header, no breaking change; replay semantics documented
+  - [x] `Idempotency-Key` accepted on `POST /emails/send` and `/emails/send-template` (immediate + scheduled/send_at paths share the create, so both dedupe). Deviation, deliberate: `/emails/batch` does **not** consume the key — one key cannot dedupe a per-recipient fan-out (the first recipient's row would claim the key and every later recipient would replay it); the refusal is documented at the batch handler (`internal/handlers/email_handler.go:276-280`).
+  - [x] `(workspace_id, key) → email` persisted with a unique index — the key rides the emails row itself (`emails.idempotency_key`, per-workspace unique index `idx_emails_workspace_idempotency`, additive migration `2026-12-23-emails-idempotency`) rather than a separate dedup store, so a conflicting replay returns the stored email's identity (`FindByIdempotencyKey` pre-check + `CreateWithIdempotencyKey` race re-fetch; Postgres NULLs-distinct keeps keyless rows conflict-free).
+  - [x] Two concurrent identical-key requests return the same `email_id` — the loser of the unique-index insert re-fetches and replays the winner's row (tested, `internal/services/email/idempotency_test.go` race cases); a different key creates a new email (tested).
+  - [x] Keys are workspace-scoped (no cross-tenant replay — the pre-check lookup and the unique index are both per-workspace; legacy NULL-workspace personal-mode sends match through `workspace_id IS NULL`). Deviation, deliberate: key lifetime rides the emails row (the row's own retention), not a separate expiring key store — there is no key-expiry cron because there is no key table to expire. NULL-workspace sends dedupe via the pre-check lookup only (the unique index cannot arbitrate them — Postgres treats NULLs as distinct), so a truly concurrent pair of NULL-workspace same-key sends can both insert; the pre-check remains the guard for sequential retries.
+  - [x] Interplay with deterministic-TaskID dedup tested (the replayed row never enqueues a second task — the existing TaskID layer holds as the queue-level backstop); opt-in header, no breaking change (absent header = the pre-GAP-05 behavior, pinned by tests); replay semantics documented at the code level (handler/service/repo doc comments + the 255-char cap refusal message); no docs/ page yet.
 - **Dependencies:** none; complements the internal TaskID dedup.
-- **Evidence / relevant files:** `internal/services/queue/producer.go:47-101` (audit: TaskID dedup) · `05-implementation-roadmap.md` §4 GAP-05.
+- **Evidence / relevant files:** `internal/models/email.go:94` (`IdempotencyKey` + the unique index tag) · `internal/storage/migration/upgrade/steps_2026_12_23_emails_idempotency.go` (additive index migration) · `internal/storage/repositories/email_repo.go:49` (`FindByIdempotencyKey`) · `internal/storage/repositories/email_repo.go:72` (`CreateWithIdempotencyKey`) · `internal/services/email/service.go:794-811` (pre-check before the rate limiter) · `internal/services/email/service.go:987-1009` (key rides the row + race replay) · `internal/handlers/email_handler.go:130-148` (header extraction, 255 cap) · tests: `internal/storage/migration/upgrade/steps_2026_12_23_emails_idempotency_test.go`, `internal/storage/repositories/email_repo_idempotency_db_test.go` (2), `internal/services/email/idempotency_test.go` (6), `internal/handlers/email_send_idempotency_handler_test.go` (3).
 
 ### GAP-06 · Add auto-pause circuit breaker on failure and complaint thresholds
 
@@ -515,15 +515,15 @@ Wave W2 evidence addendum (2026-11-08, the IMAP wave's own scripted-client matri
 
 - **Priority:** P1
 - **Category:** platform-admin-security
-- **Workflow status:** To-do
+- **Workflow status:** Done (2026-12-23)
 - **Refs:** GAP-14 · API-010 · complexity S (2.75) · `05-implementation-roadmap.md` §4 · risk R9 · coordinates with GAP-23 (SDK docs)
 - **Description:** Signed timestamp + tolerance window on outbound webhook signatures so captured payloads cannot be replayed indefinitely. Distinct from the landed inbound provider-webhook replay windows (`6d2d7c0`): this is the outbound `X-Posta-Signature` path (`dispatcher.go:485`, audit — no timestamp today). Add `X-Posta-Timestamp` into the HMAC input; reject deliveries older than 5 minutes against the dispatcher clock; document clock-skew tolerance and the header in `webhook_docs.go` payload examples.
 - **Acceptance criteria:**
-  - [ ] `X-Posta-Timestamp` signed into the HMAC input; deliveries older than the 5-minute tolerance are rejected
-  - [ ] Captured-valid-signature replayed >5 min later is rejected (test); registry test pins the new header (11-event registry test pattern)
-  - [ ] Payload examples and signature-verification docs updated; version note for existing receivers with an advised grace window
+  - [x] `X-Posta-Timestamp` signed into the HMAC input — the signed material is now `<X-Posta-Timestamp>.<rawBody>` (HMAC-SHA256, same per-endpoint secret, signature value format `sha256=<hex>` unchanged); the timestamp rides its own header on every signed send; the 5-minute tolerance (`SignatureTolerance`) is the receiver-side max-age check, implemented by the exported pure verifier `VerifySignature` (the dispatcher stamps its own send time, so a delivery is always fresh when it leaves this server).
+  - [x] Captured-valid-signature replayed >5 min later is rejected (tested — `signature_test.go` verdict matrix covers valid, stale-beyond-tolerance, tampered-body, wrong-secret, missing-timestamp and malformed-signature outcomes); the dispatcher/filter-consult batch and signature tests verify through the same `VerifySignature` entry point receivers use.
+  - [x] Signature-verification docs updated — the webhook docs route documents the recipe (HMAC over `<X-Posta-Timestamp>.<raw body>`, verify against the creation secret, reject timestamps older than 5 minutes) **with the advised grace window**: receivers may additionally accept a missing `X-Posta-Timestamp` by verifying the legacy bare-body HMAC during migration (`internal/routes/webhook_docs.go:32-36`, the `X-Posta-Timestamp`/`X-Posta-Signature` payload-example headers included).
 - **Dependencies:** none; coordinate the SDK `constructEvent` helper update with GAP-23.
-- **Evidence / relevant files:** `internal/services/webhook/dispatcher.go:485` (audit: signature without timestamp) · `internal/handlers/webhook_docs.go` · `05-implementation-roadmap.md` §4 GAP-14.
+- **Evidence / relevant files:** `internal/services/webhook/dispatcher.go:509-610` (consts `TimestampHeader`/`SignatureTolerance`, `SignedMaterial` :535, `SignDelivery` :548, `SignatureVerdict` :553, `VerifySignature` :591) · `internal/services/webhook/dispatcher.go:682-686` (post() sends both headers) · `internal/services/webhook/filter_consult.go:103-111` (consult POSTs on the same scheme) · `internal/observability/errorhook.go:180-185` (error-hook stream migrated) · `internal/services/meticalert/engine.go:569-570` (metric-alert stream migrated) · `internal/routes/webhook_docs.go` (verification recipe + grace window) · tests: `internal/services/webhook/signature_test.go` (7), `dispatcher_batch_test.go` + `filter_consult_test.go` (verify via `VerifySignature`), `dispatcher_test.go` (signature test updated).
 
 ### RF-F091 · Wire security_events retention enforcement (`DeleteOlderThan` caller) (GAP-13)
 
@@ -605,16 +605,16 @@ Wave W2 evidence addendum (2026-11-08, the IMAP wave's own scripted-client matri
 
 - **Priority:** P1
 - **Category:** marketing-automation
-- **Workflow status:** To-do
+- **Workflow status:** Done (2026-12-23)
 - **Refs:** GAP-27 · CON-010 · ANA-011 · complexity M (2.00) · `05-implementation-roadmap.md` §4 · distinct from RF-F077 (workspace GDPR JSON export, Done)
 - **Description:** Close the import/export asymmetry: CSV export for subscribers, lists, segments, and analytics/message history. Only audit-log CSV + GDPR JSON bundle exist today (`logs_handler.go:853,821`, audit). Reuse the existing streamed CSV exporter with the 100k cap (`logs_handler.go:821-892`) directly.
 - **Acceptance criteria:**
-  - [ ] `GET /subscribers/export`, `/lists/{id}/export`, `/segments/{id}/export` (reusing the segment query builder), `GET /analytics/export?from=&to=` implemented
-  - [ ] Exports match list filters and segment definitions row-for-row (tests); cap/streaming honored
-  - [ ] All exports scope-gated by existing rules and audit-logged
-  - [ ] Export buttons on the respective list views
+  - [x] `GET /subscribers/export` (search + status filters), `GET /subscriber-lists/{id:int}/export` (member_status + subscriber_status filters), `GET /segments/{id:int}/export` (same guarded segment evaluator the contacts view uses), and a fourth export. Deviation, deliberate: the fourth export is **message history** — `GET /logs/messages/export?from=&to=` with the same filters as the history view — not the sketched `GET /analytics/export`: the analytics-aggregates export stays out for this pass (aggregates remain behind the analytics endpoints), so the fourth stream is the row-level message-history CSV.
+  - [x] Exports match list filters and segment definitions (tests — filter-carrying fidelity covered, including a DSN-gated real-Postgres fidelity case); streaming honored: streamed `text/csv` (Content-Disposition filename, no-store, nosniff), pages of 1000 with a flush per page, cap 100000 rows closed with an in-band `export.truncated` marker; the first page is read before the first byte so refusals (bad list/segment, out of scope) surface as JSON errors, and a mid-stream failure stops with an in-band `export.error` marker rather than a corrupt 200.
+  - [x] All exports scope-gated by the existing rules (same auth/scoping as their sibling list endpoints) and audit-logged — `subscribers.exported`, `subscriber_list.exported`, `segment.exported`, `messages.exported`.
+  - [x] Export buttons on the respective list views — Subscribers.vue, SubscriberListDetail.vue (hidden for dynamic lists), Segments.vue (per row), MessageHistory.vue (filter-carrying); URL builders in `web/src/api/exports.ts`. Known pairing deferral: the subscriber CSV's tags columns (the RF-F076 pairing) are deferred to a joint follow-up — the header currently ships without them (`internal/handlers/csv_export_handler.go:216-218`).
 - **Dependencies:** none (exporter helper exists).
-- **Evidence / relevant files:** `internal/handlers/logs_handler.go:821-892` (audit: streamed CSV exporter) · `05-implementation-roadmap.md` §4 GAP-27.
+- **Evidence / relevant files:** `internal/handlers/csv_export_handler.go:128` (`streamCSVExport`) · `internal/handlers/csv_export_handler.go:258` (`ExportSubscribers`), `:313` (`ExportSubscriberList`), `:344` (`ExportSegment`), `:427` (`ExportMessages`) · routes `internal/routes/workspace_resource_routes.go:1480,1654,1792,2057` (golden: `docs/implementation/api_routes.txt`) · `internal/storage/repositories/email_export_query.go:32` (`ListMessagesForExport`) · `web/src/api/exports.ts` · `web/src/views/subscribers/Subscribers.vue`, `web/src/views/subscriber-lists/SubscriberListDetail.vue`, `web/src/views/segments/Segments.vue`, `web/src/views/logs/MessageHistory.vue` · tests: `internal/handlers/csv_export_handler_test.go` (12, incl. DSN-gated fidelity), `internal/storage/repositories/email_export_query_test.go` (2), `Subscribers.spec.ts` (3) + `SubscriberListDetail.spec.ts`/`MessageHistory.spec.ts` (6 total).
 
 ### RF-F040 · Add per-domain inbound routing rules (alias/catch-all/forward targets)
 
@@ -670,30 +670,30 @@ Source: `todo.md` Track B Phase 2 (batches A–E) plus the Option B Phase 6 oper
 
 - **Priority:** P2
 - **Category:** marketing-automation
-- **Workflow status:** To-do
+- **Workflow status:** Done (2026-12-23)
 - **Refs:** RF-F076 · GAP-29 · CON-006 · complexity M (1.50) · `todo.md` Track B Phase 2 Batch B · pairs with GAP-27 (CSV columns)
 - **Description:** Tag taxonomy on subscribers — no `Tag` model exists anywhere (audit-C). Add tag CRUD, bulk tagging, tag filters, and an `in_tags` segment operator added to the guarded segment builder's whitelist; CSV import/export columns. Note: segments cannot reference list membership today (`segment_query.go` operates over subscribers only) — tags must not change that boundary.
 - **Acceptance criteria:**
-  - [ ] `tags` + `subscriber_tags` join tables (migration); tag CRUD API + management UI in subscriber/list views
-  - [ ] Tags assignable singly, in bulk, and via import/export columns
-  - [ ] `in_tags` segment operator added to the guarded builder whitelist; passes the injection tests and workspace scoping
-  - [ ] Segment-by-tag filtering works end-to-end (subscriber filters + segment drawer tag picker)
+  - [x] `tags` + `subscriber_tags` join tables (additive AutoMigrate, no backfill — `internal/storage/migration/migration.go:115-117`) · tag CRUD API (`TagHandler`, 8 endpoints: list/create/update/delete, tag-scoped subscriber listing, per-subscriber tag get/assign/detach) · management UI shipped as a self-contained SubscriberTags view + per-subscriber tag chips on the subscriber detail page. Deviation, deliberate: not embedded as filters inside the existing subscriber/list views — the tag-filter mount on Subscribers.vue is deferred (the self-contained view ships); router entry registered.
+  - [ ] Tags assignable singly, in bulk, and via import/export columns — **single-assign landed** (`assign`/`detach` idempotent, find-or-create race-safe, names normalized 1–64 runes lowercase); **the bulk-tagging endpoint and the import/export CSV columns did not land in this pass** and stay residual: GAP-31's bulk primitives are reusable for the bulk half, and the CSV columns are tracked with the GAP-27 export pairing (`internal/handlers/csv_export_handler.go:216-218`).
+  - [x] `in_tags`/`not_in_tags` segment operators added to the guarded builder whitelist (values always bound as parameters, never interpolated; workspace correlation preserved) — passes the injection-pinning tests and workspace scoping.
+  - [x] Segment-by-tag filtering works end-to-end — API-tested against the guarded evaluator (assign → segment evaluation round trip). Residual: the segment drawer's tag picker did not ship — the operators are API-reachable for this pass; the subscriber-side filter is the tag-scoped listing endpoint.
 - **Dependencies:** none.
-- **Evidence / relevant files:** `internal/services/segments/segment_query.go` (guarded builder whitelist) · `05-implementation-roadmap.md` §5 GAP-29.
+- **Evidence / relevant files:** `internal/models/tag.go` · `internal/storage/repositories/tag_repo.go` (normalize, find-or-create, attach/detach, cascade hygiene) · `internal/handlers/tag_handler.go` (8 endpoints) · `internal/services/conditions/segment_sql.go:321-539` (guarded `in_tags`/`not_in_tags`; the guarded builder moved from `internal/services/segments/segment_query.go` to the conditions package per RF-F135) · `internal/storage/migration/migration.go:115-117` · `web/src/views/subscribers/SubscriberTags.vue` + `web/src/views/subscribers/SubscriberDetail.vue` (chips) + `web/src/api/subscribers.ts` · tests: `internal/storage/repositories/tag_repo_test.go` (6), `internal/handlers/tag_handler_test.go` (4), `internal/services/conditions/segment_tags_test.go` (5, incl. injection-pinning), `web/src/views/subscribers/SubscriberTags.spec.ts` (13). Known limitation: `AssignSubscriberTags` is not transactional — an interrupted assign recovers through the idempotent re-assign.
 
 ### GAP-31 · Add bulk contact operations (delete/status/list add-remove by IDs or segment)
 
 - **Priority:** P2
 - **Category:** marketing-automation
-- **Workflow status:** To-do
+- **Workflow status:** Done (2026-12-23)
 - **Refs:** GAP-31 · CON-011 · complexity M (1.80) · `todo.md` Track B Phase 2 Batch B
 - **Description:** Bulk delete, status change, and list add/remove by selected IDs or segment. Today: import-only bulk, single-item delete, GDPR purge is whole-workspace (`workspace_data_handler.go:271`, audit). Implement `POST /subscribers/bulk` with `{action, ids|segment_id}` executed in batches with per-action audit events; reuse the `SuppressMember`/`UnsuppressMember` tx patterns (`subscriber_list_repo.go:146-160`, audit).
 - **Acceptance criteria:**
-  - [ ] Bulk endpoint supports delete, status change, list add/remove, targeted by IDs or `segment_id`
-  - [ ] Segment-scoped bulk matches the segment preview count (`347ebb4`'s preview); batch caps prevent unbounded single transactions
-  - [ ] Per-action audit events recorded; bulk-selection actions in the subscribers view
+  - [x] `POST /subscribers/bulk` with `{action: delete|status|list_add|list_remove, ids | segment_id}` — XOR selector (exactly one of ids/segment_id), cap 1000 (explicit IDs and resolved segment audiences alike — an over-size selector is rejected up front), editor permission required, list actions restricted to in-scope static lists, DOI lists seed `pending` memberships with confirmation emails wired (`SetDOIConfirmation`); transactional ≤200-ID chunks; per-item outcome summary (requested/affected/skipped with reasons incl. `not_found`, `already_in_status`, `already_member`, `not_member`, `duplicate_id`, `invalid_id`).
+  - [x] Segment-scoped bulk matches the segment preview count (tested — `TestBulkSegmentSelectorMatchesPreviewCount`); batch caps prevent unbounded single transactions (the 1000-ID selector cap + ≤200-ID chunked transactions).
+  - [x] Per-action audit events recorded (`subscriber.bulk_deleted`, `subscriber.bulk_status_changed`, `subscriber.bulk_list_added`, `subscriber.bulk_list_removed`); bulk-selection actions in the subscribers view — **deviation, deliberate: REST-only by design for this pass — the dashboard bulk-selection affordance is deferred**; the API is the surface. Membership cleanup is subquery-narrowed to in-scope rows, so an out-of-scope ID riding the selector keeps its memberships.
 - **Dependencies:** segment engine (by-segment targeting).
-- **Evidence / relevant files:** `internal/storage/repositories/subscriber_list_repo.go:146-160` (audit) · `05-implementation-roadmap.md` §5 GAP-31.
+- **Evidence / relevant files:** `internal/handlers/subscriber_bulk_handler.go:166` (`Bulk`) · `internal/handlers/subscriber_bulk_handler.go:46` (`MaxSubscriberBulkIDs` 1000) · `internal/storage/repositories/subscriber_repo.go:195` (`FindByIDsInScope`), `:215` (`BulkDeleteByIDs`), `:251` (`BulkUpdateStatus`) · `internal/storage/repositories/subscriber_list_repo.go:276` (`BulkAddMembersWithStatus`), `:311` (`BulkRemoveMembers`) · route `internal/routes/workspace_resource_routes.go:1542` (golden: `docs/implementation/api_routes.txt`) · tests: `internal/handlers/subscriber_bulk_handler_test.go` (8), `internal/storage/repositories/subscriber_repo_bulk_test.go` (2 dry-run shape + 4 DSN-gated incl. the preview-count match).
 
 ### GAP-19 · Add contact upsert/sync API
 
@@ -844,16 +844,16 @@ Source: `todo.md` Track B Phase 2 (batches A–E) plus the Option B Phase 6 oper
 
 - **Priority:** P2
 - **Category:** platform-admin-security
-- **Workflow status:** To-do
+- **Workflow status:** Done (2026-12-23)
 - **Refs:** RF-F056 · GAP-18 (residual) · API-013 · complexity S (1.40) · `todo.md` Track B Phase 2 Batch E · replay half landed `6d2d7c0` (tracker R-06)
 - **Description:** `POST /webhook-endpoints/{id}/test` dispatching a sample event through the real dispatcher (`dispatcher.go`) with the endpoint's actual filters, appearing in delivery history as a distinguishable synthetic event; audited. Replay landed `6d2d7c0` (SSRF-guarded transport, 5/h per-delivery limit, Replay UI); test-fire is the remaining half — the #1 integration debugging affordance.
 - **Acceptance criteria:**
-  - [ ] Test-fire endpoint dispatches a sample event through `dispatcher.go` honoring the endpoint's filters; traverses the SSRF guard
-  - [ ] The attempt appears in delivery history as a distinguishable synthetic event; audited
-  - [ ] Test-fire button on webhook endpoints in the UI
-  - [ ] Filters-honored and history-visible tests pass
+  - [x] Test-fire endpoint dispatches a representative sample of a subscribed event through the real dispatcher path — the actual GAP-14 signing (`SignDelivery` over the timestamped material) and the SSRF-guarded delivery — honoring the endpoint's sender filters (an optional `{"event","from"}` body picks the sample and exercises the filters; `{}` takes the defaults); one attempt, no retries. Route-shape note: registered as `POST /webhooks/{id:int}/test` (the live `/webhooks` route family), not the sketched `/webhook-endpoints/…` prefix.
+  - [x] The attempt appears in delivery history as a distinguishable synthetic event — a `test.fire` delivery row + attempt record (recognizable sample payloads), audited as `webhook.test_fired`.
+  - [x] Test-fire button on webhook endpoints in the UI — "Send test" row action in Webhooks.vue (confirm dialog, per-row in-flight marker, distinct success/filtered/failure feedback); the secret modal documents the timestamped signature headers + the 5-minute tolerance so receivers can verify the test delivery.
+  - [x] Filters-honored and history-visible tests pass.
 - **Dependencies:** none (dispatcher + delivery history exist).
-- **Evidence / relevant files:** `internal/services/webhook/dispatcher.go` · `05-implementation-roadmap.md` §5 GAP-18 (residual scope).
+- **Evidence / relevant files:** `internal/services/webhook/testfire.go` (`TestFire` :65, `SampleEventBody` :123, `TestFireEvent` :37) · `internal/handlers/webhook_test_fire_handler.go:85` (`Test`; audit `:120-125`) · route `internal/routes/workspace_resource_routes.go:809` (golden: `docs/implementation/api_routes.txt:458`) · `web/src/views/webhooks/Webhooks.vue` ("Send test" action) · `web/src/api/webhooks.ts:19` (`testFire`) · tests: `internal/services/webhook/testfire_test.go` (5), `internal/handlers/webhook_test_fire_handler_test.go` (4), `web/src/views/webhooks/Webhooks.spec.ts` (6).
 
 ### RF-F057 · Add bounce classification analytics surface (classification counts) (GAP-07 residual)
 
@@ -1132,14 +1132,14 @@ Source: `todo.md` Track B Phase 3 (4 groups: developer surface, marketing tail, 
 
 - **Priority:** P3
 - **Category:** platform-admin-security
-- **Workflow status:** To-do
+- **Workflow status:** Done (2026-12-23)
 - **Refs:** GAP-24 · API-016 · complexity M (0.85) · `todo.md` Track B Phase 3 · CA speculative (synthesis §4 note)
 - **Description:** A Model-Context-Protocol server exposing read + send actions over the existing REST API — thin wrapper, zero MCP references today (grep clean, audit). API-key auth only; read + send scopes only; no new auth surface; write/admin scopes excluded by default.
 - **Acceptance criteria:**
-  - [ ] An MCP client can list/send/query using an API key
-  - [ ] Scope exclusion (no write/admin tools by default) pinned by test
+  - [x] An MCP client can list/send/query using an API key — self-contained `internal/mcp/` package speaking JSON-RPC 2.0 over Streamable HTTP at `POST /api/v1/mcp` (API-key auth only — the middleware's stashed identity is reused, no new auth surface); implements `initialize` / `notifications/initialized` / `tools/list` / `tools/call` with 6 tools calling the service layer directly: list emails, get email, send email, list contacts, get contact, list webhooks — scoped read/send, results metadata-only (no bodies, no secrets).
+  - [x] Scope exclusion (no write/admin tools by default) pinned by test — the tool registry carries only the six read/send tools; the unauthenticated/no-principal refusal and scope gating are covered by the server tests.
 - **Dependencies:** none (API keys/scopes exist).
-- **Evidence / relevant files:** `internal/routes/` (REST surface consumed) · `05-implementation-roadmap.md` §6 GAP-24.
+- **Evidence / relevant files:** `internal/mcp/protocol.go` · `internal/mcp/server.go` (`Handle` :156, `dispatch` :192, `initialize` :233, `callTool` :258, principal gate :80) · `internal/mcp/tools.go` (registry :94, the six-tool set) · route `internal/routes/auth_routes.go:78` (`mcpRoute`, `POST /api/v1/mcp`; golden: `docs/implementation/api_routes.txt:357`) · construction `internal/routes/routes.go:412` · tests: `internal/mcp/server_test.go` (16), `internal/mcp/tools_test.go` (5). Documented limitations: JSON-RPC batching is not supported (batch requests are rejected `-32600`); no GET/SSE stream (POST-only transport); `send_email` is the minimal transactional slice (no templates/attachments/scheduling over MCP yet).
 
 ### GAP-47 · Add antivirus (ClamAV) hook to the inbound pipeline
 

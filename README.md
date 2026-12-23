@@ -309,13 +309,11 @@ Planning details live in `docs/project/`: [FEATURE_INVENTORY.md](docs/project/FE
 ### To-dos
 
 - [ ] [RF-F029] Custom tracking domain
-- [ ] [RF-F056] Webhook test-fire endpoint
 - [ ] [RF-F057] Bounce classification analytics surface (classification counts)
 - [ ] [RF-F061] UTM auto-tagging of campaign links
 - [ ] [RF-F071] Automation workflow dry-run / test tooling
 - [ ] [RF-F073] Preference center (multi-list subscription management)
 - [ ] [RF-F074] Subscriber signup forms (form-to-subscriber capture)
-- [ ] [RF-F076] Subscriber tags
 - [ ] [RF-F092] Admin-console IP allowlisting
 - [ ] [RF-F099] Delivered-state analytics, email.delivered emission, and dead delivered UI paths (GAP-02 residual)
 - [ ] [RF-F100] Tracking toggle symmetry (product-decision gate)
@@ -394,6 +392,7 @@ _None._
 - [x] [RF-F052] Provider events ingestion (SES/SNS, SendGrid, Postmark, Mailgun)
 - [x] [RF-F054] Suppression list (scoped CRUD, send-time filtering, auto-suppress chain)
 - [x] [RF-F055] Webhook delivery history and operator replay
+- [x] [RF-F056] Webhook test-fire endpoint (GAP-18 residual): `POST /webhooks/{id}/test` fires a representative sample of a subscribed event through the real signing + SSRF-guarded delivery path (sender filters honored, one attempt, no retries), records the synthetic `test.fire` delivery + attempt in the delivery history, audited; "Send test" row action in the webhooks view (2026-12-23)
 - [x] [RF-F058] Campaign lifecycle & fan-out sending engine
 - [x] [RF-F059] Campaign A/B testing with hold-back and winner selection
 - [x] [RF-F060] Timezone-aware sending
@@ -407,6 +406,7 @@ _None._
 - [x] [RF-F069] Automation execution engine (journeys, node executors, triggers, schedules)
 - [x] [RF-F070] Automation visual builder (vue-flow canvas, palette, config panel, execution drawer)
 - [x] [RF-F072] Unsubscribe — campaign list opt-out + RFC 8058 one-click transactional
+- [x] [RF-F076] Subscriber tags (GAP-29): `tags` + `subscriber_tags` tables (additive AutoMigrate), TagRepository (normalized find-or-create, idempotent attach/detach, cascade hygiene), 8 tag endpoints incl. tag-scoped subscriber listing, guarded `in_tags`/`not_in_tags` segment operators (injection-pinned), SubscriberTags management view + per-subscriber chips; bulk tagging + CSV import/export columns deferred (2026-12-23)
 - [x] [RF-F077] Workspace data export/import (audience + settings JSON)
 - [x] [RF-F078] Admin platform core (users, workspaces, domains, plans, servers, events, metrics, announcements, updates)
 - [x] [RF-F079] Scheduled-jobs admin endpoint (GET /admin/jobs)
@@ -456,6 +456,11 @@ _None._
 - [x] [RF-F130] Per-domain DMARC report settings (SF-63 — the domain owner's rua override, report interval and size policy on additive domain columns, consumed by the SF-25 cron (settings rua replaces the DNS discovery for verified tenant domains, the interval gates the send, the size policy drops oversized documents) and surfaced in the R-07 health display; owner-scoped verified-domain-gated CRUD; 2026-11-14)
 - [x] [RF-F131] Per-SMTP-stage hook emitter (SF-16 — async HMAC-signed hook events at connect/ehlo/mail/rcpt/data on the MSA, never delaying the SMTP response, delivered through the existing webhook machinery; gated by POSTA_SMTP_STAGE_HOOKS_ENABLED; 2026-11-14)
 - [x] [RF-F075] Double opt-in (DOI) confirmation flow (GAP-25 — per-list `double_opt_in` setting; memberships start pending and confirm only via the emailed `/t/confirm/{token}` hosted page (GET renders the consent form, POST confirms — email-scanner prefetch-safe) with kind-prefixed HMAC tokens on a 72-hour window minted by the tracking service; confirmation email rides the system_doi provenance (no suppression/quota layers, the forwarding posture); `list.subscribed` fires at confirmation so welcome automations enroll only confirmed members; DOI-aware JSON/CSV imports with optional list targeting; pending members never resolve into campaign audiences (`ListConfirmedMembers`); dashboard per-list toggle, pending badge, and resend endpoint; 2026-11-14)
+- [x] [GAP-05] Caller-supplied idempotency keys on the send endpoints — `Idempotency-Key` on `POST /emails/send` + `/emails/send-template` (immediate and scheduled), per-workspace unique index via the additive `2026-12-23-emails-idempotency` migration, dedupe-return-existing with race re-fetch; `/emails/batch` deliberately does not consume the key (2026-12-23)
+- [x] [GAP-14] Webhook signature replay protection — signed material is `<X-Posta-Timestamp>.<rawBody>` (HMAC-SHA256, same per-endpoint secret), the timestamp rides its own header, 5-minute receiver tolerance, exported pure verifier `VerifySignature`, verification recipe + advised grace window in the webhook docs route; the error-hook and metric-alert internal streams migrated onto the same scheme (2026-12-23)
+- [x] [GAP-24] MCP server over the REST API — `internal/mcp`: JSON-RPC 2.0 over Streamable HTTP at `POST /api/v1/mcp` (API-key auth only), `initialize`/`tools/list`/`tools/call`, six read/send tools with metadata-only results; no batching (rejected -32600), no GET/SSE stream (2026-12-23)
+- [x] [GAP-27] CSV exports — streamed `text/csv` for `/subscribers/export`, `/subscriber-lists/{id}/export`, `/segments/{id}/export` and `/logs/messages/export` (list filters carried, 1000-row pages, 100k cap with an in-band `export.truncated` marker, refusals as JSON before the first byte), scope-gated + audited, Export buttons across the dashboard; the analytics-aggregates export stays out (2026-12-23)
+- [x] [GAP-31] Bulk subscriber operations — `POST /subscribers/bulk` with `{action: delete|status|list_add|list_remove, ids | segment_id}`: XOR selector, 1000 cap, transactional ≤200-ID chunks, per-item outcome summary, per-action audit events, DOI lists seed pending memberships; REST-only by design for this pass (dashboard affordance deferred) (2026-12-23)
 
 ---
 

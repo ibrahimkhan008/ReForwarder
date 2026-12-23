@@ -456,7 +456,7 @@ flowchart TD
 - [ ] **GAP-11** — Server-side editor gate on automation write & event-ingest routes · S (2.85) — smallest, highest certainty
 - [x] **GAP-12** — Enforce or remove `two_factor_required`; recovery codes · M (2.85) — **enforcement landed 2026-11-07 (Wave P3-4)**: policy read at login (`internal/handlers/user_handler.go:129-134`), forced-enrollment marker + dashboard redirect to 2FA setup, admins not exempt, 8-case test matrix (`internal/handlers/login_enforcement_test.go`); recovery codes themselves (R-10) landed `7f445f2`; residual: middleware-layer refusal for un-enrolled sessions (documented `user_handler.go:566-571`)
 - [x] **GAP-03** — Multi-replica cron leader election · M (3.15) — **landed 2026-11-11 (OB-6 W6)**: Redis `SET NX PX` leader lease around the cron manager tick (`internal/cron/lease.go` — atomic Lua acquire-or-renew scoped to the holder id, fail-closed on Redis errors; `internal/cron/manager.go` `RunOnce` gates every scheduled tick; `POSTA_CRON_LEADER_LEASE_ENABLED` off by default — single-replica behavior unchanged), per-recipient dedup claims on `bounce_alert`/`daily_report` (fail-open, cleared on send failure), two-manager integration test vs real Redis PASS (`TestLeaderLeaseTwoManagersRedis`, `internal/cron/lease_test.go`) + config off-by-default proof (`TestCronLeaderLeaseOffByDefault`); runbook: `docs/docs/operations/redis-ha.md`
-- [ ] **GAP-01** — Scheduled transactional email: cancel + reconcile coverage · M (3.40) — top of register · ⚠ atomic claims landed `7f445f2` (R-26); verify cancel/reconcile remainder · → OB Phase 1
+- [x] **GAP-01** — Scheduled transactional email: cancel + reconcile coverage · M (3.40) — top of register · ⚠ atomic claims landed `7f445f2` (R-26) · **cancel + reconcile coverage landed 2026-12-23 (RF-F048, branch `feat-scheduled-send-cancel`, commit `4313882`)**: `POST /emails/{id}/cancel` (CAS scheduled→cancelled) + the `queue_reconcile` scheduled-row healing pass + the additive `emails.updated_at` repair — ledgered Done in BACKLOG (RF-F048) and STATUS_HISTORY
 - [ ] **GAP-02** ◆ residual — Delivery & complaint signal ingestion · M (2.85) — core landed `6d2d7c0`:
   - [ ] Legacy `/webhooks/bounce` parity
   - [ ] Complaint → suppression with complaint kind
@@ -480,11 +480,11 @@ flowchart TD
 - [ ] **GAP-06** — Circuit breaker / auto-pause on failure & complaint thresholds · M (3.15) — blocked by GAP-02 · → OB Phase 1 (reputation)
 - [ ] **GAP-50** — Backup/restore tooling & guidance · S (3.00) — ⚠ `pg_dump` CronJob + restore runbook landed `7f445f2` (R-11); verify acceptance criteria, likely closeable · → OB Phase 6 (DR)
 - [ ] **GAP-25** — Double opt-in (DOI) · L (2.95) — blocks GAP-30, GAP-35
-- [ ] **GAP-05** — Caller-supplied idempotency keys · M (2.85) — → OB Phase 1
-- [ ] **GAP-14** — Webhook signature replay protection · S (2.75) — signed timestamp + 5-minute tolerance
+- [x] **GAP-05** — Caller-supplied idempotency keys · M (2.85) — **landed 2026-12-23**: `Idempotency-Key` on `POST /emails/send` + `/emails/send-template` (immediate + scheduled), per-workspace unique index `idx_emails_workspace_idempotency` (additive migration `2026-12-23-emails-idempotency`), dedupe-return-existing with race re-fetch (`internal/services/email/service.go:794-811,987-1009`); `/emails/batch` deliberately does not consume the key — see BACKLOG GAP-05 (Done)
+- [x] **GAP-14** — Webhook signature replay protection · S (2.75) — **landed 2026-12-23**: signed material `<X-Posta-Timestamp>.<rawBody>` (HMAC-SHA256), timestamp in its own header, 5-minute receiver tolerance, exported `VerifySignature` (`internal/services/webhook/dispatcher.go:509-610`), verification recipe + grace window in the webhook docs route; error-hook + metric-alert streams migrated — see BACKLOG GAP-14 (Done)
 - [ ] **GAP-04** — Native ESP sending integrations, failover, per-send server selection · XL (2.55) — `Sender` interface + drivers; seam reused by OB MTA adapter · → OB Phase 1. **Blocks GAP-44 + ESP value.**
 - [x] **GAP-13** — `security_events` retention caller · S (2.50) — landed 2026-11-07 (uncommitted working tree, P3-3 ops/settings wave, dwfrun-65ae252f): `RetentionCleanupJob` purges via `SecurityEventRepository.DeleteOlderThan` under `security_events_retention_days` (default 90, 0 = keep forever); wiring `internal/cron/jobs/retention.go:424-433` + `cmd/posta/server.go:829-832`; tests `internal/cron/jobs/retention_security_test.go` (4 named tests); battery PASS
-- [ ] **GAP-27** — Data export completeness · M (2.00)
+- [x] **GAP-27** — Data export completeness · M (2.00) — **landed 2026-12-23**: streamed `text/csv` `/subscribers/export`, `/subscriber-lists/{id}/export`, `/segments/{id}/export` + `/logs/messages/export` (filters carried, 100k cap with in-band `export.truncated`, refusals as JSON before first byte), audited, Export buttons in the dashboard (`internal/handlers/csv_export_handler.go`); deviation: the fourth export is message history, not `/analytics/export` — see BACKLOG GAP-27 (Done)
 - [ ] **GAP-15** — Tracking toggle symmetry (privacy) · S (2.00) — ⚠ **product-decision gate: decide intent before code**
 - [ ] **GAP-26** — Campaign test-send + campaign-scoped preview · M (1.95) — top usability gap; blocks GAP-34
 
@@ -510,8 +510,8 @@ pending → queued → processing → sent
 
 ### Batch B — Audience
 
-- [ ] **GAP-29** — Subscriber tags · M (1.50)
-- [ ] **GAP-31** — Bulk contact operations · M (1.80)
+- [x] **GAP-29** — Subscriber tags · M (1.50) — **landed 2026-12-23 (RF-F076)**: `tags` + `subscriber_tags` tables, TagRepository (normalize, race-safe find-or-create, idempotent attach/detach), 8 tag endpoints, guarded `in_tags`/`not_in_tags` segment operators (`internal/services/conditions/segment_sql.go:321-539`, injection-pinned), SubscriberTags view + per-subscriber chips; residual: bulk tagging + CSV columns deferred — see BACKLOG RF-F076 (Done)
+- [x] **GAP-31** — Bulk contact operations · M (1.80) — **landed 2026-12-23**: `POST /subscribers/bulk` `{action: delete|status|list_add|list_remove, ids | segment_id}` — XOR selector, cap 1000, transactional ≤200-ID chunks, per-item outcome summary, per-action audit events, DOI-aware list adds (`internal/handlers/subscriber_bulk_handler.go`); REST-only by design for this pass — see BACKLOG GAP-31 (Done)
 - [ ] **GAP-19** — Contact upsert/sync API · S (1.30)
 - [ ] **GAP-32** — Contact activity timeline (+ unsubscribe-reason reporting) · M (1.50)
 
@@ -550,8 +550,8 @@ sending → sent (all messages processed)
 - [x] **GAP-49** — Redis HA guidance & SPOF mitigation docs · M (2.40) — **landed 2026-11-11 (OB-6 W6)**: runbook at `docs/docs/operations/redis-ha.md` (per-role failure matrix citing verified fail-open/fail-closed callsites; managed-Redis replication guidance; queue durability on Postgres via `queue_reconcile`; failure drills; multi-replica checklist) + `compose.sentinel.yml` drill stack **verified end-to-end** (boot clean → 3-sentinel quorum consensus → primary stop → replica promoted ~10s → old primary rejoins as replica); sentinel-monitor-by-hostname caveat recorded (no quorum forms — monitor an IP/VIP)
 - [ ] **GAP-51** — Error-monitoring hook · S (2.05)
 - [ ] **GAP-16** — Admin-console IP allowlisting · S (1.80) — fail-open CIDR middleware on `/admin/*` via `IPAllowed`
-- [ ] **GAP-18** ◆ residual — Webhook test-fire endpoint · S (1.40) — replay landed `6d2d7c0`:
-  - [ ] `POST /webhook-endpoints/{id}/test`
+- [x] **GAP-18** ◆ residual — Webhook test-fire endpoint · S (1.40) — replay landed `6d2d7c0` · **closed 2026-12-23**:
+  - [x] `POST /webhooks/{id:int}/test` (live route family, not the sketched `/webhook-endpoints/…`) — `internal/services/webhook/testfire.go` through the real signing + SSRF-guarded path, synthetic `test.fire` history event, audited; "Send test" row action in Webhooks.vue — see BACKLOG RF-F056 (Done)
 
 ## Phase 3 — P3: Long tail (15 items, 4 groups)
 
@@ -561,7 +561,7 @@ sending → sent (all messages processed)
 - [ ] **GAP-21** — Message tagging/correlation · M (0.85)
 - [ ] **GAP-22** — CLI client · M (0.65)
 - [ ] **GAP-23** — SDK completeness verification · S (0.85)
-- [ ] **GAP-24** — MCP server · M (0.85)
+- [x] **GAP-24** — MCP server · M (0.85) — **landed 2026-12-23**: self-contained `internal/mcp` JSON-RPC 2.0 over Streamable HTTP at `POST /api/v1/mcp` (API-key auth only), `initialize`/`tools/list`/`tools/call`, six read/send tools with metadata-only results; no batching, no GET/SSE stream — see BACKLOG GAP-24 (Done)
 
 ### Marketing tail
 
