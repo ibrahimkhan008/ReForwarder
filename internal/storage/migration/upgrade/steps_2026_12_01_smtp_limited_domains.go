@@ -30,16 +30,12 @@ import (
 // "limited" with the scoped domain as the sole allowlist entry (the scope
 // options are now "multiple"/"limited"; "single" survives only as a legacy
 // branch), and NULL allowed_domains arrays normalize to '{}' so the
-// membership check reads a deterministic value. The backfilled entry is
-// normalized (btrim+lower) to the same canonical shape the service writes.
-// Fresh installs seal this
+// membership check reads a deterministic value. Fresh installs seal this
 // step without applying it — AutoMigrate creates the allowed_domains column
 // with its '{}' default and new rows never carry the legacy single scope.
-// (Runtime AllowsDomain is case-insensitive on both sides, so databases that
-// already ran the earlier verbatim form of this step remain correct.)
 func applySMTPCredentialLimitedDomains(tx *gorm.DB) error {
 	if err := tx.Exec(
-		`UPDATE smtp_credentials SET domain_scope = 'limited', allowed_domains = ARRAY[btrim(lower(domain))] WHERE domain_scope = 'single' AND domain IS NOT NULL AND btrim(domain) <> ''`,
+		`UPDATE smtp_credentials SET domain_scope = 'limited', allowed_domains = ARRAY[domain] WHERE domain_scope = 'single' AND domain IS NOT NULL AND domain <> ''`,
 	).Error; err != nil {
 		return fmt.Errorf("backfill single-scope smtp_credentials to limited: %w", err)
 	}

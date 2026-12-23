@@ -64,16 +64,27 @@ func tagHandlerDB(t *testing.T) *gorm.DB {
 	return tx
 }
 
+// tagHandlerCreateUser seeds one users row: the subscribers and tags foreign
+// keys need a real user id — user id 1 cannot be assumed on a fresh database.
+func tagHandlerCreateUser(t *testing.T, tx *gorm.DB, email string) uint {
+	t.Helper()
+	u := &models.User{Name: "test", Email: email, PasswordHash: "x"}
+	if err := tx.Create(u).Error; err != nil {
+		t.Fatalf("create user %s: %v", email, err)
+	}
+	return u.ID
+}
+
 // tagHandlerServer mounts the tag routes exactly as
 // internal/routes/workspace_resource_routes.go registers them, with the
 // caller identity seeded into the context (personal mode: no workspace_role,
 // so edits are allowed).
-func tagHandlerServer(t *testing.T, tx *gorm.DB, workspaceID uint) *okapi.TestServer {
+func tagHandlerServer(t *testing.T, tx *gorm.DB, userID, workspaceID uint) *okapi.TestServer {
 	t.Helper()
 	h := NewTagHandler(repositories.NewTagRepository(tx), repositories.NewSubscriberRepository(tx))
 	o := okapi.NewTestServer(t)
 	g := o.Group("/api/v1", func(c *okapi.Context) error {
-		c.Set("user_id", 1)
+		c.Set("user_id", int(userID))
 		c.Set("workspace_id", int(workspaceID))
 		return c.Next()
 	})
@@ -115,10 +126,10 @@ type tagViewRow struct {
 	SubscriberCount int64 `json:"subscriber_count"`
 }
 
-func tagHandlerSubscriber(t *testing.T, tx *gorm.DB, email string, workspaceID uint) *models.Subscriber {
+func tagHandlerSubscriber(t *testing.T, tx *gorm.DB, userID uint, email string, workspaceID uint) *models.Subscriber {
 	t.Helper()
 	ws := workspaceID
-	s := &models.Subscriber{UserID: 1, WorkspaceID: &ws, Email: email, Status: models.SubscriberStatusSubscribed}
+	s := &models.Subscriber{UserID: userID, WorkspaceID: &ws, Email: email, Status: models.SubscriberStatusSubscribed}
 	if err := tx.Create(s).Error; err != nil {
 		t.Fatalf("create subscriber %s: %v", email, err)
 	}
@@ -127,7 +138,8 @@ func tagHandlerSubscriber(t *testing.T, tx *gorm.DB, email string, workspaceID u
 
 func TestTagHandlerCreateListCounts(t *testing.T) {
 	tx := tagHandlerDB(t)
-	o := tagHandlerServer(t, tx, 91101)
+	userID := tagHandlerCreateUser(t, tx, "tag-handler-create@test.local")
+	o := tagHandlerServer(t, tx, userID, 91101)
 
 	// Create normalizes the label and answers with the envelope.
 	rec := tagHandlerDo(t, o, http.MethodPost, "/api/v1/tags", map[string]any{"name": "  VIP ", "color": "#2563eb"})
@@ -182,9 +194,10 @@ func TestTagHandlerCreateListCounts(t *testing.T) {
 
 func TestTagHandlerAssignDetachSubscriberTags(t *testing.T) {
 	tx := tagHandlerDB(t)
-	o := tagHandlerServer(t, tx, 91102)
-	foreign := tagHandlerServer(t, tx, 91103)
-	sub := tagHandlerSubscriber(t, tx, "tagged@test.local", 91102)
+	userID := tagHandlerCreateUser(t, tx, "tag-handler-assign@test.local")
+	o := tagHandlerServer(t, tx, userID, 91102)
+	foreign := tagHandlerServer(t, tx, userID, 91103)
+	sub := tagHandlerSubscriber(t, tx, userID, "tagged@test.local", 91102)
 
 	// Assign creates missing labels, normalizes, dedupes, and returns the
 	// subscriber's full set.
@@ -255,8 +268,9 @@ func TestTagHandlerAssignDetachSubscriberTags(t *testing.T) {
 
 func TestTagHandlerTagSubscribersScoped(t *testing.T) {
 	tx := tagHandlerDB(t)
-	o := tagHandlerServer(t, tx, 91104)
-	foreign := tagHandlerServer(t, tx, 91105)
+	userID := tagHandlerCreateUser(t, tx, "tag-handler-scoped@test.local")
+	o := tagHandlerServer(t, tx, userID, 91104)
+	foreign := tagHandlerServer(t, tx, userID, 91105)
 
 	// Seed the taxonomy through the API: create the tag, then attach it.
 	rec := tagHandlerDo(t, o, http.MethodPost, "/api/v1/tags", map[string]any{"name": "vip"})
@@ -266,10 +280,10 @@ func TestTagHandlerTagSubscribersScoped(t *testing.T) {
 	}
 	tagID := made.Data.ID
 
-	inA := tagHandlerSubscriber(t, tx, "list-a@test.local", 91104)
-	inA2 := tagHandlerSubscriber(t, tx, "list-a2@test.local", 91104)
-	_ = tagHandlerSubscriber(t, tx, "untagged@test.local", 91104)
-	foreignSub := tagHandlerSubscriber(t, tx, "list-b@test.local", 91105)
+	inA := tagHandlerSubscriber(t, tx, userID, "list-a@test.local", 91104)
+	inA2 := tagHandlerSubscriber(t, tx, userID, "list-a2@test.local", 91104)
+	_ = tagHandlerSubscriber(t, tx, userID, "untagged@test.local", 91104)
+	foreignSub := tagHandlerSubscriber(t, tx, userID, "list-b@test.local", 91105)
 
 	for _, s := range []*models.Subscriber{inA, inA2, foreignSub} {
 		if err := repositories.NewTagRepository(tx).Attach(tagID, s.ID); err != nil {
@@ -305,7 +319,8 @@ func TestTagHandlerTagSubscribersScoped(t *testing.T) {
 
 func TestTagHandlerRenameConflictAndDelete(t *testing.T) {
 	tx := tagHandlerDB(t)
-	o := tagHandlerServer(t, tx, 91106)
+	userID := tagHandlerCreateUser(t, tx, "tag-handler-rename@test.local")
+	o := tagHandlerServer(t, tx, userID, 91106)
 
 	var vip, lead dto.Response[models.Tag]
 	rec := tagHandlerDo(t, o, http.MethodPost, "/api/v1/tags", map[string]any{"name": "vip"})

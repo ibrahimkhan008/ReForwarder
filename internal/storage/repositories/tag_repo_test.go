@@ -30,11 +30,13 @@ import (
 
 // tagTestDB migrates the tag surface on top of the shared test database
 // helper (testDB skips when no TEST_DATABASE_DSN is reachable) and hands
-// back a transaction-rolled-back handle so tests never persist rows.
+// back a transaction-rolled-back handle so tests never persist rows. Users
+// migrate too: the subscribers/tags foreign keys need a real user row on a
+// fresh database (user id 1 cannot be assumed).
 func tagTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db := testDB(t)
-	if err := db.AutoMigrate(&models.Subscriber{}, &models.Tag{}, &models.SubscriberTag{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &models.Subscriber{}, &models.Tag{}, &models.SubscriberTag{}); err != nil {
 		t.Skipf("skipping: cannot migrate tag test schema: %v", err)
 	}
 	tx := db.Begin()
@@ -42,9 +44,9 @@ func tagTestDB(t *testing.T) *gorm.DB {
 	return tx
 }
 
-func createSubscriber(t *testing.T, tx *gorm.DB, email string, workspaceID *uint) *models.Subscriber {
+func createSubscriber(t *testing.T, tx *gorm.DB, userID uint, email string, workspaceID *uint) *models.Subscriber {
 	t.Helper()
-	s := &models.Subscriber{UserID: 1, WorkspaceID: workspaceID, Email: email, Status: models.SubscriberStatusSubscribed}
+	s := &models.Subscriber{UserID: userID, WorkspaceID: workspaceID, Email: email, Status: models.SubscriberStatusSubscribed}
 	if err := tx.Create(s).Error; err != nil {
 		t.Fatalf("create subscriber %s: %v", email, err)
 	}
@@ -149,7 +151,7 @@ func TestAttachDetachAndCounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ensure: %v", err)
 	}
-	sub := createSubscriber(t, tx, "attach-1@test.local", ws)
+	sub := createSubscriber(t, tx, userID, "attach-1@test.local", ws)
 
 	if err := repo.Attach(tag.ID, sub.ID); err != nil {
 		t.Fatalf("attach: %v", err)
@@ -199,10 +201,10 @@ func TestListSubscribersByTagFiltersScopeAndMembership(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ensure: %v", err)
 	}
-	inA := createSubscriber(t, tx, "tagged-a@test.local", uintPtr(wsA))
-	inA2 := createSubscriber(t, tx, "tagged-a2@test.local", uintPtr(wsA))
-	untagged := createSubscriber(t, tx, "untagged@test.local", uintPtr(wsA))
-	foreign := createSubscriber(t, tx, "tagged-b@test.local", uintPtr(wsB))
+	inA := createSubscriber(t, tx, userID, "tagged-a@test.local", uintPtr(wsA))
+	inA2 := createSubscriber(t, tx, userID, "tagged-a2@test.local", uintPtr(wsA))
+	untagged := createSubscriber(t, tx, userID, "untagged@test.local", uintPtr(wsA))
+	foreign := createSubscriber(t, tx, userID, "tagged-b@test.local", uintPtr(wsB))
 
 	for _, s := range []*models.Subscriber{inA, inA2, foreign} {
 		if err := repo.Attach(tag.ID, s.ID); err != nil {
@@ -254,7 +256,7 @@ func TestDeleteTagRemovesJoinRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ensure: %v", err)
 	}
-	sub := createSubscriber(t, tx, "delete-1@test.local", ws)
+	sub := createSubscriber(t, tx, userID, "delete-1@test.local", ws)
 	if err := repo.Attach(tag.ID, sub.ID); err != nil {
 		t.Fatalf("attach: %v", err)
 	}
