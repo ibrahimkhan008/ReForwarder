@@ -47,11 +47,12 @@ import (
 // outcome the endpoint must still report and persist.
 
 // dmrFakeStats is the injected SendingStatsReader behind the stored report's
-// sending view.
-type dmrFakeStats struct{ sent, bounced, complained int64 }
+// sending view: the SMTP-accept count plus the provider-event-sourced outcome
+// counts the report must carry.
+type dmrFakeStats struct{ sent, delivered, bounced, complained int64 }
 
 func (s dmrFakeStats) SendingStats(repositories.ResourceScope, string, time.Time) (domain.SendingStats, error) {
-	return domain.SendingStats{Sent: s.sent, Bounced: s.bounced, Complained: s.complained}, nil
+	return domain.SendingStats{Sent: s.sent, Delivered: s.delivered, Bounced: s.bounced, Complained: s.complained}, nil
 }
 
 func newDomainHealthServer(t *testing.T) (*okapi.TestServer, *dmrState) {
@@ -59,7 +60,7 @@ func newDomainHealthServer(t *testing.T) (*okapi.TestServer, *dmrState) {
 	state := newDmrState()
 	gdb := dmrGorm(t, state)
 	health := domain.NewHealthService(gdb, repositories.NewDomainSigningKeyRepository(gdb))
-	health.SetStats(dmrFakeStats{sent: 200, bounced: 10, complained: 4})
+	health.SetStats(dmrFakeStats{sent: 200, delivered: 150, bounced: 10, complained: 4})
 	h := NewDomainHealthHandler(health,
 		repositories.NewDomainRepository(gdb),
 		audit.NewLogger(eventbus.New(repositories.NewEventRepository(gdb))))
@@ -129,13 +130,17 @@ func TestDomainHealthGetStoredReport(t *testing.T) {
 	if report.Records == nil || report.Records.SPF.Host != "example.com" {
 		t.Fatalf("report must include the DNS records to set: %+v", report.Records)
 	}
-	// The sending view comes from the injected stats reader: 10 bounces and 4
-	// complaints over 200 sent messages.
-	if report.Sending.Sent != 200 || report.Sending.Bounced != 10 {
+	// The sending view comes from the injected stats reader: 150
+	// provider-confirmed deliveries, 10 bounces and 4 complaints over 200
+	// accepted messages.
+	if report.Sending.Sent != 200 || report.Sending.Delivered != 150 || report.Sending.Bounced != 10 {
 		t.Fatalf("sending stats wrong: %+v", report.Sending)
 	}
 	if report.Sending.BounceRate != 5 || report.Sending.ComplaintRate != 2 {
 		t.Fatalf("rates = %f/%f, want 5/2", report.Sending.BounceRate, report.Sending.ComplaintRate)
+	}
+	if report.Sending.DeliveredRate != 75 {
+		t.Fatalf("delivered rate = %f, want 75 (150/200 provider-confirmed)", report.Sending.DeliveredRate)
 	}
 	// No signing key stored: the signing view is guidance, not a key.
 	if report.Signing.Enabled || report.Signing.Selector != "" {
@@ -211,6 +216,90 @@ func TestDomainHealthDiagnosePersistsAndAudits(t *testing.T) {
 	}
 	if rows[0]["workspace_id"] != int64(3) {
 		t.Fatalf("persistence must keep the workspace binding: %+v", rows[0])
+	}
+}
+
+// ---------- RF-F026: wire-shape stability + advisory invariant ----------
+
+// The health payload's wire shape is a contract the dashboard consumes: the
+// top-level sections and the sending view's keys must all be present (even
+// when a value is zero), so additive evolution stays backward-compatible.
+func TestDomainHealthReportShape(t *testing.T) {
+	o, state := newDomainHealthServer(t)
+	seedVerifiedDomain(t, state, 10, wsID(3), 7, "example.com")
+
+	rec := doDMARCReq(t, o, http.MethodGet, "/workspaces/current/domains/10/health", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("health get = %d: %s", rec.Code, rec.Body.String())
+	}
+	var res struct {
+		Success bool           `json:"success"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !res.Success {
+		t.Fatalf("health must answer through the success envelope: %s", rec.Body.String())
+	}
+	for _, key := range []string{
+		"domain_id", "domain", "ownership_verified",
+		"spf", "dkim", "dmarc", "signing", "sending", "records",
+		"report_settings", "checked_at",
+	} {
+		if _, ok := res.Data[key]; !ok {
+			t.Errorf("health report missing top-level key %q", key)
+		}
+	}
+	sending, ok := res.Data["sending"].(map[string]any)
+	if !ok {
+		t.Fatalf("sending section missing: %s", rec.Body.String())
+	}
+	for _, key := range []string{
+		"sent", "delivered", "bounced", "complained",
+		"bounce_rate", "complaint_rate", "delivered_rate", "since",
+	} {
+		if _, ok := sending[key]; !ok {
+			t.Errorf("sending view missing key %q", key)
+		}
+	}
+}
+
+// The endpoint is advisory: a domain whose stored checks all fail still gets a
+// 200 with the complete report and operator guidance — never an error, never a
+// refusal. The persisted drift verdict (dns_publication_states) is unreadable
+// on this fake driver, which must omit the section, not fail the report.
+func TestDomainHealthGetAdvisoryOnFailingChecks(t *testing.T) {
+	o, state := newDomainHealthServer(t)
+	dmrSeedDomain(t, state, 12, wsID(3), 7, "sick.example")
+
+	rec := doDMARCReq(t, o, http.MethodGet, "/workspaces/current/domains/12/health", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("failing checks must not fail the endpoint: %d: %s", rec.Code, rec.Body.String())
+	}
+	var res struct {
+		Success bool                `json:"success"`
+		Data    domain.HealthReport `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !res.Success {
+		t.Fatalf("advisory report must ride the success envelope: %s", rec.Body.String())
+	}
+	report := res.Data
+	for name, chk := range map[string]domain.CheckResult{
+		"spf": report.SPF, "dkim": report.DKIM, "dmarc": report.DMARC,
+	} {
+		if chk.Verified {
+			t.Errorf("%s check reported verified on a sick domain", name)
+		}
+		if chk.Guidance == "" {
+			t.Errorf("%s failing check must carry operator guidance", name)
+		}
+	}
+	if report.DNSRecheck != nil {
+		t.Errorf("unreadable drift store must omit the recheck section, got %+v", report.DNSRecheck)
 	}
 }
 

@@ -20,6 +20,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"strings"
@@ -99,16 +100,24 @@ func (s *HealthService) SetStats(r SendingStatsReader) { s.stats = r }
 // DefaultHealthWindow is the lookback window for bounce/complaint rates.
 const DefaultHealthWindow = 30 * 24 * time.Hour
 
-// SendingStatsReader returns the sent/bounced/complained counts for one sender
-// domain over a window. The gorm implementation queries emails by sender domain
-// and joins bounces and email_events; a fake backs the unit tests.
+// SendingStatsReader returns the sent/delivered/bounced/complained counts for
+// one sender domain over a window. The gorm implementation queries emails by
+// sender domain and reads the outcome counts off the email_events timeline; a
+// fake backs the unit tests.
 type SendingStatsReader interface {
 	SendingStats(scope repositories.ResourceScope, senderDomain string, since time.Time) (SendingStats, error)
 }
 
-// SendingStats is the raw count triple behind the rates.
+// SendingStats is the raw count set behind the rates. Sent is the SMTP-accept
+// proxy (messages the pipeline accepted for sending); Delivered, Bounced and
+// Complained are the provider-event-sourced outcomes read off the email_events
+// timeline (rows written by the provider-event ingestion for upstream
+// provider reports and by the direct-MX worker for SMTP transaction
+// rejections), so a delivered or complained event moves the reported numbers
+// even though acceptance did not change.
 type SendingStats struct {
 	Sent       int64
+	Delivered  int64
 	Bounced    int64
 	Complained int64
 }
@@ -131,12 +140,20 @@ type SigningStatus struct {
 }
 
 // SendingHealth is the recent deliverability record of mail from this domain.
+// Sent counts accepted mail (the SMTP-accept proxy); Delivered counts
+// provider-confirmed deliveries off the email_events timeline — the honest
+// outcome signal, which lags acceptance and stays 0 until the upstream
+// provider (or the direct-MX transaction) reports back. Delivered being low
+// while Sent is high is not proof of failure by itself: it can also mean the
+// provider-event source has not reported yet. All rates are percent of Sent.
 type SendingHealth struct {
 	Sent          int64     `json:"sent"`
+	Delivered     int64     `json:"delivered"`
 	Bounced       int64     `json:"bounced"`
 	Complained    int64     `json:"complained"`
 	BounceRate    float64   `json:"bounce_rate"`    // percent of sent
 	ComplaintRate float64   `json:"complaint_rate"` // percent of sent
+	DeliveredRate float64   `json:"delivered_rate"` // percent of sent (provider-confirmed)
 	Since         time.Time `json:"since"`
 }
 
@@ -168,7 +185,28 @@ type HealthReport struct {
 	// domain). Non-nil whenever the domain row is present — the zero value
 	// means the DNS-only defaults.
 	ReportSettings *ReportSettingsView `json:"report_settings,omitempty"`
-	CheckedAt      time.Time           `json:"checked_at"`
+	// DNSRecheck surfaces the persisted DNS re-verification verdict (OB-6 W1,
+	// ADR-007 decision 1): the drift cron's last stored comparison of the live
+	// provider records against the published baseline. nil when nothing was
+	// ever published through the automation layer for the domain (or the state
+	// row is unreadable — the verdict is advisory context, never a gate).
+	DNSRecheck *DNSRecheckView `json:"dns_recheck,omitempty"`
+	CheckedAt  time.Time       `json:"checked_at"`
+}
+
+// DNSRecheckView surfaces the persisted DNS re-verification verdict (OB-6 W1,
+// ADR-007 decision 1) on the health report: whether the live provider records
+// still match the published baseline, and when they were last compared. The
+// detailed findings list stays at the dns-drift endpoint; the health view
+// carries the status and its recency.
+type DNSRecheckView struct {
+	Status string `json:"status"` // unknown | ok | drift (models.DNSDrift*)
+	// LastCheckedAt is when the drift cron last compared the live records
+	// against the published baseline; nil = never compared.
+	LastCheckedAt *time.Time `json:"last_checked_at,omitempty"`
+	PublishedAt   *time.Time `json:"published_at,omitempty"`
+	PublishError  string     `json:"publish_error,omitempty"`
+	FindingCount  int        `json:"finding_count"`
 }
 
 // ReportSettingsView is the R-07 display of the SF-63 per-domain report
@@ -254,15 +292,23 @@ func (s *HealthService) report(d *models.Domain, window time.Duration, live *Ver
 		PTR:     s.ptrGuidance(d),
 	}
 
+	// The persisted drift re-verification verdict rides every report — the
+	// DNS automation layer's last-checked state, surfaced where the operator
+	// already looks. Advisory context only (the cron writes status + alerts;
+	// nothing here gates sending).
+	report.DNSRecheck = s.dnsRecheck(d.ID)
+
 	if s.stats != nil && ownership {
 		scope := repositories.ResourceScope{UserID: d.UserID, WorkspaceID: d.WorkspaceID}
 		if stats, err := s.stats.SendingStats(scope, strings.ToLower(d.Domain), since); err == nil {
 			report.Sending = SendingHealth{
 				Sent:          stats.Sent,
+				Delivered:     stats.Delivered,
 				Bounced:       stats.Bounced,
 				Complained:    stats.Complained,
 				BounceRate:    rateOf(stats.Bounced, stats.Sent),
 				ComplaintRate: rateOf(stats.Complained, stats.Sent),
+				DeliveredRate: rateOf(stats.Delivered, stats.Sent),
 				Since:         since,
 			}
 		}
@@ -407,6 +453,35 @@ func (s *HealthService) ptrMatches(ptr string, d *models.Domain) bool {
 // MTA package (health stays a leaf service).
 const DefaultHealthEhloDomain = "posta.local"
 
+// dnsRecheck reads the stored DNS re-verification verdict (the drift cron's
+// last comparison, persisted on dns_publication_states) through the shared
+// repository, so the health report stays a leaf service and never re-runs the
+// check itself. A missing row (nothing ever published through the automation
+// layer) or an unreadable store omits the section — the verdict is advisory
+// context, never a failed report and never a send gate.
+func (s *HealthService) dnsRecheck(domainID uint) *DNSRecheckView {
+	if s.db == nil {
+		return nil
+	}
+	st, err := repositories.NewDNSProviderRepository(s.db).FindState(domainID)
+	if err != nil {
+		return nil
+	}
+	v := &DNSRecheckView{
+		Status:        st.DriftStatus,
+		LastCheckedAt: st.LastDriftCheckAt,
+		PublishedAt:   st.PublishedAt,
+		PublishError:  st.PublishError,
+	}
+	if st.DriftDetail != "" {
+		var findings []map[string]any
+		if json.Unmarshal([]byte(st.DriftDetail), &findings) == nil {
+			v.FindingCount = len(findings)
+		}
+	}
+	return v
+}
+
 // rateOf returns percent with one decimal; a zero denominator yields 0.
 func rateOf(part, total int64) float64 {
 	if total <= 0 {
@@ -420,9 +495,9 @@ func rateOf(part, total int64) float64 {
 // keeps the queries below readable).
 const senderDomainExpr = repositories.SenderDomainExpr
 
-// gormSendingStats reads the sending numbers with plain SQL: per-domain bounce
-// rates need a join from bounces to their email rows and the sender's domain,
-// which the analytics aggregates do not carry.
+// gormSendingStats reads the sending numbers with plain SQL: the per-domain
+// outcome rates need a join from the email_events timeline to the emails table
+// and the sender's domain, which the analytics aggregates do not carry.
 type gormSendingStats struct {
 	db *gorm.DB
 }
@@ -430,36 +505,53 @@ type gormSendingStats struct {
 func (g *gormSendingStats) SendingStats(scope repositories.ResourceScope, senderDomain string, since time.Time) (SendingStats, error) {
 	var stats SendingStats
 
+	// Sent stays the SMTP-accept proxy: the count of messages the pipeline
+	// accepted for this sender domain. It is the rate denominator — the
+	// provider-event outcomes below are read against it.
 	sentQ := g.db.Model(&models.Email{}).
 		Where(senderDomainExpr+" = ?", senderDomain).
 		Where("sent_at IS NOT NULL AND created_at >= ?", since)
 	repositories.ApplyScope(sentQ, scope).Count(&stats.Sent)
 
-	bouncedQ := g.db.Model(&models.Bounce{}).
-		Joins("JOIN emails e ON e.id = bounces.email_id").
-		Where(senderDomainExpr+" = ?", senderDomain).
-		Where("e.created_at >= ?", since)
-	applyBounceScope(bouncedQ, scope).Count(&stats.Bounced)
-
-	complaintQ := g.db.Model(&models.EmailEvent{}).
+	// Delivered / Bounced / Complained read the email_events timeline — the
+	// honest provider-event source. Provider webhooks write delivered,
+	// complained and bounced rows (internal/services/provider_events); the
+	// direct-MX worker writes bounced rows for SMTP transaction rejections.
+	// Counting here (instead of the bounces table, which only hard bounces
+	// and complaints reach) keeps the health rates consistent with the
+	// reputation rollups' recipient-event source and captures provider-reported
+	// soft bounces too.
+	var rows []struct {
+		Type  string
+		Count int64
+	}
+	eventQ := g.db.Model(&models.EmailEvent{}).
+		Select("email_events.type AS type, COUNT(*) AS count").
 		Joins("JOIN emails e ON e.uuid = email_events.email_uuid").
-		Where("email_events.type = ?", models.EmailEventComplained).
+		Where("email_events.type IN ?", []string{
+			models.EmailEventDelivered, models.EmailEventBounced, models.EmailEventComplained,
+		}).
 		Where(senderDomainExpr+" = ?", senderDomain).
 		Where("email_events.occurred_at >= ?", since)
-	applyEventScope(complaintQ, scope).Count(&stats.Complained)
+	if err := applyEventScope(eventQ, scope).Group("email_events.type").Find(&rows).Error; err != nil {
+		return stats, err
+	}
+	for _, row := range rows {
+		switch row.Type {
+		case models.EmailEventDelivered:
+			stats.Delivered = row.Count
+		case models.EmailEventBounced:
+			stats.Bounced = row.Count
+		case models.EmailEventComplained:
+			stats.Complained = row.Count
+		}
+	}
 
 	return stats, nil
 }
 
-// applyBounceScope / applyEventScope narrow a joined query to the workspace via
-// the emails side (e), the table that anchors the sender-domain match.
-func applyBounceScope(q *gorm.DB, scope repositories.ResourceScope) *gorm.DB {
-	if scope.WorkspaceID == nil {
-		return q.Where("1 = 0")
-	}
-	return q.Where("e.workspace_id = ?", *scope.WorkspaceID)
-}
-
+// applyEventScope narrows a joined query to the workspace via the emails side
+// (e), the table that anchors the sender-domain match.
 func applyEventScope(q *gorm.DB, scope repositories.ResourceScope) *gorm.DB {
 	if scope.WorkspaceID == nil {
 		return q.Where("1 = 0")

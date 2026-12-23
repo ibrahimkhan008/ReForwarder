@@ -37,7 +37,7 @@ import (
 )
 
 // fakeStats stands in for the sending-stats SQL: it records the scope and
-// sender domain it was asked about and answers from a canned triple.
+// sender domain it was asked about and answers from a canned count set.
 type fakeStats struct {
 	stats  SendingStats
 	err    error
@@ -245,8 +245,11 @@ func healthProbeDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// The sender-domain expression is hand-rolled SQL: pin it against a real
-// postgres with both sender spellings — bare address and RFC 5322 display form.
+// The sender-domain expression is hand-rolled SQL and the outcome counters
+// read the email_events timeline (the provider-event source): pin both against
+// a real postgres — both sender spellings (bare address and RFC 5322 display
+// form), the delivered/bounced/complained event mix, and the fact that a
+// bounces-table row without a timeline row does not move the bounce count.
 func TestGormSendingStatsSenderDomainSQL(t *testing.T) {
 	db := healthProbeDB(t)
 	if err := db.Exec(`CREATE EXTENSION IF NOT EXISTS pgcrypto`).Error; err != nil {
@@ -289,17 +292,29 @@ func TestGormSendingStatsSenderDomainSQL(t *testing.T) {
 			t.Skipf("skipping: cannot seed probe rows: %v", err)
 		}
 	}
+	// Provider-event timeline rows: delivered + bounced on sent1, complained on
+	// sent2, and a delivered event on a foreign sender domain that must not
+	// count for `marker`.
+	for _, ev := range []models.EmailEvent{
+		{EmailUUID: sent1.UUID, WorkspaceID: &ws, Type: models.EmailEventDelivered},
+		{EmailUUID: sent1.UUID, WorkspaceID: &ws, Type: models.EmailEventBounced},
+		{EmailUUID: sent2.UUID, WorkspaceID: &ws, Type: models.EmailEventComplained},
+		{EmailUUID: other.UUID, WorkspaceID: &ws, Type: models.EmailEventDelivered},
+	} {
+		row := ev
+		row.OccurredAt = time.Now()
+		row.CreatedAt = time.Now()
+		if err := db.Create(&row).Error; err != nil {
+			t.Skipf("skipping: cannot seed email event: %v", err)
+		}
+	}
+	// A bounces-table row with NO matching timeline row: the bounce counter
+	// reads the event source, so this legacy row must not move Bounced.
 	if err := db.Create(&models.Bounce{
-		UserID: 1, WorkspaceID: &ws, EmailID: sent1.ID,
+		UserID: 1, WorkspaceID: &ws, EmailID: sent2.ID,
 		Recipient: "r@example.net", Type: models.BounceTypeHard, CreatedAt: time.Now(),
 	}).Error; err != nil {
 		t.Skipf("skipping: cannot seed bounce: %v", err)
-	}
-	if err := db.Create(&models.EmailEvent{
-		EmailUUID: sent2.UUID, WorkspaceID: &ws, Type: models.EmailEventComplained,
-		OccurredAt: time.Now(), CreatedAt: time.Now(),
-	}).Error; err != nil {
-		t.Skipf("skipping: cannot seed complaint: %v", err)
 	}
 
 	stats, err := (&gormSendingStats{db: db}).SendingStats(
@@ -310,8 +325,11 @@ func TestGormSendingStatsSenderDomainSQL(t *testing.T) {
 	if stats.Sent != 2 {
 		t.Errorf("Sent = %d, want 2 (display-name and bare senders both match the domain)", stats.Sent)
 	}
+	if stats.Delivered != 1 {
+		t.Errorf("Delivered = %d, want 1 (the delivered timeline event on the marker domain)", stats.Delivered)
+	}
 	if stats.Bounced != 1 {
-		t.Errorf("Bounced = %d, want 1", stats.Bounced)
+		t.Errorf("Bounced = %d, want 1 (the bounced timeline event; the bounces-table row without a timeline row must not count)", stats.Bounced)
 	}
 	if stats.Complained != 1 {
 		t.Errorf("Complained = %d, want 1", stats.Complained)
@@ -324,7 +342,7 @@ func TestGormSendingStatsSenderDomainSQL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SendingStats(other scope): %v", err)
 	}
-	if stats.Sent != 0 || stats.Bounced != 0 || stats.Complained != 0 {
+	if stats.Sent != 0 || stats.Delivered != 0 || stats.Bounced != 0 || stats.Complained != 0 {
 		t.Errorf("foreign workspace must see nothing, got %+v", stats)
 	}
 }
