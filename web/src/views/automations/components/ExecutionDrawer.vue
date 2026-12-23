@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { computed, ref, watch } from 'vue'
 import { automationsApi, automationApiError } from '../../../api/automations'
 import type { AutomationExecutionDetail, JourneyRow, NodeRunRow } from '../../../api/types'
@@ -119,7 +120,7 @@ function durationLabel(ms: number): string {
             <span class="edrawer__email">{{ journey.email }}</span>
           </div>
           <button class="edrawer__close" aria-label="Close" @click="emit('close')">
-            <span class="mdi mdi-close"></span>
+            <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
           </button>
         </header>
 
@@ -169,7 +170,7 @@ function durationLabel(ms: number): string {
             <ol v-else class="edrawer__timeline">
               <li v-for="run in timeline" :key="run.id" class="run" :class="{ 'run--failed': run.action === 'failed' }">
                 <div class="run__head">
-                  <span class="run__icon"><span class="mdi" :class="nodeTypeIcon(run.node_type)"></span></span>
+                  <span class="run__icon"><MdiIcon :glyph="nodeTypeIcon(run.node_type)" /></span>
                   <span class="run__node">{{ nodeTypeLabel(run.node_type) }}</span>
                   <span class="run__node-id">{{ run.node_id }}</span>
                   <span :class="statusBadge(run.action)">{{ run.action }}</span>

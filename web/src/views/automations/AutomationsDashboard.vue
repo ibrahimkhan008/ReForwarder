@@ -218,21 +218,21 @@ const hasAny = computed(() => automations.value.length > 0)
         <p class="page-description">Multi-step workflows that react to your contacts: triggers, delays, email sends and branches.</p>
       </div>
       <button v-if="wsStore.canEdit" class="btn btn-primary" @click="router.push('/automations/new')">
-        <span class="mdi mdi-plus"></span>
+        <span class="mdi mdi-plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#plus" width="24" height="24"></use></svg></span>
         Create Automation
       </button>
     </div>
 
     <div v-if="errorBanner" class="banner banner-error" role="alert">
       <div class="banner-title">
-        <span class="mdi mdi-alert-circle-outline"></span>
+        <span class="mdi mdi-alert-circle-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#alert-circle" width="24" height="24"></use></svg></span>
         {{ errorBanner.message }}
       </div>
       <ul v-if="errorBanner.validationErrors.length" class="banner-list">
         <li v-for="(err, i) in errorBanner.validationErrors" :key="i">{{ err }}</li>
       </ul>
       <button class="banner-close" aria-label="Dismiss" @click="errorBanner = null">
-        <span class="mdi mdi-close"></span>
+        <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
       </button>
     </div>
 
@@ -269,12 +269,12 @@ const hasAny = computed(() => automations.value.length > 0)
     </div>
 
     <div v-else-if="!hasAny" class="empty-state">
-      <span class="mdi mdi-shuffle-variant empty-state__icon"></span>
+      <span class="mdi mdi-shuffle-variant empty-state__icon"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#arrow-swap" width="24" height="24"></use></svg></span>
       <h3>{{ statusFilter ? 'No automations with this status' : 'No automations yet' }}</h3>
       <p v-if="statusFilter">Try a different status filter.</p>
       <p v-else>Create your first automation</p>
       <button v-if="!statusFilter && wsStore.canEdit" class="btn btn-primary" @click="router.push('/automations/new')">
-        <span class="mdi mdi-plus"></span>
+        <span class="mdi mdi-plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#plus" width="24" height="24"></use></svg></span>
         Create Automation
       </button>
     </div>
@@ -317,7 +317,7 @@ const hasAny = computed(() => automations.value.length > 0)
               <dt>Trigger</dt>
               <dd>
                 <span class="chip">
-                  <span class="mdi mdi-bolt chip__icon"></span>
+                  <span class="mdi mdi-bolt chip__icon"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#activity-2" width="24" height="24"></use></svg></span>
                   {{ triggerLabel(a) }}
                 </span>
               </dd>

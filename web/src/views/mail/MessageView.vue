@@ -19,6 +19,7 @@
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { mailApi, formatBytes, hasFlag } from '../../api/mail'
@@ -241,15 +242,15 @@ watch([folderId, uid], () => {
     <template v-else-if="message">
       <div class="message-toolbar">
         <button class="btn btn-ghost" type="button" @click="backToList">
-          <span class="mdi mdi-arrow-left"></span> Back
+          <span class="mdi mdi-arrow-left"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#arrow-left" width="24" height="24"></use></svg></span> Back
         </button>
         <div class="message-toolbar-actions">
           <button class="btn btn-secondary btn-sm" type="button" @click="updateFlag({ flagged: !hasFlag(message, 'flagged') })">
-            <span class="mdi" :class="hasFlag(message, 'flagged') ? 'mdi-star' : 'mdi-star-outline'"></span>
+            <MdiIcon :glyph="hasFlag(message, 'flagged') ? 'mdi-star' : 'mdi-star-outline'" />
             {{ hasFlag(message, 'flagged') ? 'Unflag' : 'Flag' }}
           </button>
           <button class="btn btn-secondary btn-sm" type="button" @click="updateFlag({ seen: !hasFlag(message, 'seen') })">
-            <span class="mdi" :class="hasFlag(message, 'seen') ? 'mdi-email-open' : 'mdi-email'"></span>
+            <MdiIcon :glyph="hasFlag(message, 'seen') ? 'mdi-email-open' : 'mdi-email'" />
             {{ hasFlag(message, 'seen') ? 'Mark unread' : 'Mark read' }}
           </button>
           <select v-model="moveTarget" class="form-select message-move-select" aria-label="Move message to folder" :disabled="busy" @change="moveMessage">
@@ -257,7 +258,7 @@ watch([folderId, uid], () => {
             <option v-for="f in moveTargets" :key="f.id" :value="String(f.id)">{{ f.name }}</option>
           </select>
           <button class="btn btn-danger btn-sm" type="button" :disabled="busy" @click="deleteMessage">
-            <span class="mdi mdi-delete-outline"></span> Delete
+            <span class="mdi mdi-delete-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#trash" width="24" height="24"></use></svg></span> Delete
           </button>
         </div>
       </div>
@@ -274,13 +275,13 @@ watch([folderId, uid], () => {
 
           <div class="message-reply-row">
             <button class="btn btn-primary btn-sm" type="button" :disabled="busy" @click="openReply('reply')">
-              <span class="mdi mdi-reply"></span> Reply
+              <span class="mdi mdi-reply"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#reply" width="24" height="24"></use></svg></span> Reply
             </button>
             <button class="btn btn-secondary btn-sm" type="button" :disabled="busy" @click="openReply('reply_all')">
-              <span class="mdi mdi-reply-all"></span> Reply all
+              <span class="mdi mdi-reply-all"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#reply-all" width="24" height="24"></use></svg></span> Reply all
             </button>
             <button class="btn btn-secondary btn-sm" type="button" :disabled="busy" @click="openReply('forward')">
-              <span class="mdi mdi-forward"></span> Forward
+              <span class="mdi mdi-forward"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#forward" width="24" height="24"></use></svg></span> Forward
             </button>
           </div>
         </div>
@@ -293,7 +294,7 @@ watch([folderId, uid], () => {
                refuses the rest. The opt-in is per message. -->
           <div v-if="message.body.has_html" class="message-remote-bar">
             <span class="text-sm text-muted">
-              <span class="mdi mdi-shield-lock-outline"></span>
+              <span class="mdi mdi-shield-lock-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#key" width="24" height="24"></use></svg></span>
               {{ remoteOptedIn ? 'Remote content allowed for this message.' : 'Remote content is blocked for this message.' }}
             </span>
             <button v-if="!remoteOptedIn" class="btn btn-secondary btn-sm" type="button" @click="allowRemote">
@@ -321,7 +322,7 @@ watch([folderId, uid], () => {
                   rel="noopener"
                   :download="att.name || `attachment-${att.index}`"
                 >
-                  <span class="mdi mdi-paperclip"></span>
+                  <span class="mdi mdi-paperclip"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5l6.7-6.7a3.5 3.5 0 0 1 5 5l-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8l8.3-8.3"/></g></svg></span>
                   {{ att.name || `attachment-${att.index}` }}
                 </a>
                 <span class="text-sm text-muted">{{ att.content_type || 'file' }} · {{ formatBytes(att.size) }}</span>

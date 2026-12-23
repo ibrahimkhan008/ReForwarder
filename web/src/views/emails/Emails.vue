@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { emailsApi } from '../../api/emails'
@@ -274,7 +275,7 @@ function formatDate(date: string | null) {
       <div class="card-body filters">
         <div class="filters__bar">
           <div class="filters__search">
-            <span class="mdi mdi-magnify filters__search-icon"></span>
+            <span class="mdi mdi-magnify filters__search-icon"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#search" width="24" height="24"></use></svg></span>
             <input
               v-model="queryText"
               class="form-input filters__search-input"
@@ -288,7 +289,7 @@ function formatDate(date: string | null) {
             :class="{ 'filters__toggle--active': showFilters }"
             @click="showFilters = !showFilters"
           >
-            <span class="mdi mdi-tune-variant"></span>
+            <span class="mdi mdi-tune-variant"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="17" r="2"/></g></svg></span>
             <span class="filters__toggle-label">Filters</span>
             <span v-if="activeChips.length" class="filters__badge">{{ activeChips.length }}</span>
           </button>
@@ -302,7 +303,7 @@ function formatDate(date: string | null) {
             @click="removeChip(c.key)"
           >
             {{ c.label }}
-            <span class="mdi mdi-close"></span>
+            <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
           </button>
           <button class="filters__chip filters__chip--clear" @click="resetSearch">Clear all</button>
         </div>
@@ -367,20 +368,20 @@ function formatDate(date: string | null) {
               <thead>
                 <tr>
                   <th class="th-sort" :class="{ 'th-sort--active': sortField === 'subject' }" @click="toggleSort('subject')">
-                    <span class="th-sort__inner">Subject<span class="mdi th-sort__arrow" :class="sortIcon('subject')"></span></span>
+                    <span class="th-sort__inner">Subject<MdiIcon class="th-sort__arrow" :glyph="sortIcon('subject')" /></span>
                   </th>
                   <th class="th-sort" :class="{ 'th-sort--active': sortField === 'sender' }" @click="toggleSort('sender')">
-                    <span class="th-sort__inner">From<span class="mdi th-sort__arrow" :class="sortIcon('sender')"></span></span>
+                    <span class="th-sort__inner">From<MdiIcon class="th-sort__arrow" :glyph="sortIcon('sender')" /></span>
                   </th>
                   <th>Recipients</th>
                   <th class="th-sort" :class="{ 'th-sort--active': sortField === 'template' }" @click="toggleSort('template')">
-                    <span class="th-sort__inner">Template<span class="mdi th-sort__arrow" :class="sortIcon('template')"></span></span>
+                    <span class="th-sort__inner">Template<MdiIcon class="th-sort__arrow" :glyph="sortIcon('template')" /></span>
                   </th>
                   <th class="th-sort" :class="{ 'th-sort--active': sortField === 'status' }" @click="toggleSort('status')">
-                    <span class="th-sort__inner">Status<span class="mdi th-sort__arrow" :class="sortIcon('status')"></span></span>
+                    <span class="th-sort__inner">Status<MdiIcon class="th-sort__arrow" :glyph="sortIcon('status')" /></span>
                   </th>
                   <th class="th-sort" :class="{ 'th-sort--active': sortField === 'sent_at' }" @click="toggleSort('sent_at')">
-                    <span class="th-sort__inner">Sent At<span class="mdi th-sort__arrow" :class="sortIcon('sent_at')"></span></span>
+                    <span class="th-sort__inner">Sent At<MdiIcon class="th-sort__arrow" :glyph="sortIcon('sent_at')" /></span>
                   </th>
                   <th class="col-actions"></th>
                 </tr>
@@ -399,7 +400,7 @@ function formatDate(date: string | null) {
                           v-if="hasAttachments(email)"
                           class="mdi mdi-paperclip"
                           title="Has attachments"
-                        ></span>
+                        ><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5l6.7-6.7a3.5 3.5 0 0 1 5 5l-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8l8.3-8.3"/></g></svg></span>
                       </span>
                       <span>{{ email.subject }}</span>
                     </span>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { ref, onMounted } from 'vue'
 import { adminMailboxesApi } from '../../api/mailboxes'
 import type { AdminMailbox, AdminMailboxUsage } from '../../api/mailboxes'
@@ -279,7 +280,7 @@ const { watchClickStart, confirmClickEnd } = useModalSafeClose(() => {
       </div>
 
       <div v-else-if="mailboxes.length === 0" class="empty-state">
-        <span class="mdi mdi-email-outline" style="font-size: 44px; display: block; margin-bottom: 10px;"></span>
+        <span class="mdi mdi-email-outline" style="font-size: 44px; display: block; margin-bottom: 10px;"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#mail" width="24" height="24"></use></svg></span>
         <h3>No mailboxes found</h3>
         <p v-if="search || statusFilter">No mailboxes match the current filters.</p>
         <p v-else>No hosted mailboxes exist yet — provision one for a user to get started.</p>
@@ -319,17 +320,17 @@ const { watchClickStart, confirmClickEnd } = useModalSafeClose(() => {
               <td>
                 <div class="table-actions">
                   <button class="btn btn-icon btn-icon-muted" title="Edit quota" @click="openEdit(mailbox)">
-                    <span class="mdi mdi-gauge"></span>
+                    <span class="mdi mdi-gauge"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#activity" width="24" height="24"></use></svg></span>
                   </button>
                   <button
                     class="btn btn-icon btn-icon-muted"
                     :title="mailbox.status === 'active' ? 'Suspend mailbox' : 'Reactivate mailbox'"
                     @click="toggleStatus(mailbox)"
                   >
-                    <span class="mdi" :class="mailbox.status === 'active' ? 'mdi-pause-circle-outline' : 'mdi-play-circle-outline'"></span>
+                    <MdiIcon :glyph="mailbox.status === 'active' ? 'mdi-pause-circle-outline' : 'mdi-play-circle-outline'" />
                   </button>
                   <button class="btn btn-icon btn-icon-danger" title="Delete mailbox" @click="deleteMailbox(mailbox)">
-                    <span class="mdi mdi-trash-can-outline"></span>
+                    <span class="mdi mdi-trash-can-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#trash-2" width="24" height="24"></use></svg></span>
                   </button>
                 </div>
               </td>

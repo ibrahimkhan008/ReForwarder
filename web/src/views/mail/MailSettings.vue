@@ -197,7 +197,7 @@ onMounted(load)
             App Passwords card in your profile.
           </p>
           <router-link class="btn btn-secondary" :to="{ name: 'profile' }">
-            <span class="mdi mdi-key-variant"></span> Manage app passwords
+            <span class="mdi-key-variant"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#key" width="24" height="24"></use></svg></span> Manage app passwords
           </router-link>
         </div>
       </div>

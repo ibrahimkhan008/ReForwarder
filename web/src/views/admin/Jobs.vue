@@ -357,7 +357,7 @@ function fmtDuration(ms: number) {
         </div>
 
         <div v-if="queuesPaused" class="pause-banner">
-          <span class="mdi mdi-pause-circle"></span>
+          <span class="mdi mdi-pause-circle"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#pause" width="24" height="24"></use></svg></span>
           Delivery is paused — no tasks are being handed to workers.
         </div>
 

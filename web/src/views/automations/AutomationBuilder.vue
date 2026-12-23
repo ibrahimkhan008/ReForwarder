@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { VueFlow, Handle, Position, type NodeMouseEvent } from '@vue-flow/core'
@@ -341,7 +342,7 @@ watch(automationId, async (id, prev) => {
   <div class="builder">
     <header class="builder__toolbar">
       <button class="builder__back" aria-label="Back to automations" @click="cancel">
-        <span class="mdi mdi-arrow-left"></span>
+        <span class="mdi mdi-arrow-left"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#arrow-left" width="24" height="24"></use></svg></span>
       </button>
 
       <input
@@ -374,10 +375,10 @@ watch(automationId, async (id, prev) => {
 
       <div class="builder__history">
         <button class="builder__tool" :disabled="!canUndo" title="Undo" @click="undo">
-          <span class="mdi mdi-undo"></span>
+          <span class="mdi mdi-undo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#undo" width="24" height="24"></use></svg></span>
         </button>
         <button class="builder__tool" :disabled="!canRedo" title="Redo" @click="redo">
-          <span class="mdi mdi-redo"></span>
+          <span class="mdi mdi-redo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#rotate-cw" width="24" height="24"></use></svg></span>
         </button>
       </div>
 
@@ -389,14 +390,14 @@ watch(automationId, async (id, prev) => {
 
     <div v-if="errorBanner" class="builder__banner" role="alert">
       <div class="builder__banner-title">
-        <span class="mdi mdi-alert-circle-outline"></span>
+        <span class="mdi mdi-alert-circle-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#alert-circle" width="24" height="24"></use></svg></span>
         {{ errorBanner.message }}
       </div>
       <ul v-if="errorBanner.validationErrors.length" class="builder__banner-list">
         <li v-for="(err, i) in errorBanner.validationErrors" :key="i">{{ err }}</li>
       </ul>
       <button class="builder__banner-close" aria-label="Dismiss" @click="errorBanner = null">
-        <span class="mdi mdi-close"></span>
+        <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
       </button>
     </div>
 
@@ -427,7 +428,7 @@ watch(automationId, async (id, prev) => {
                 class="flow-node__handle"
               />
               <span class="flow-node__icon">
-                <span class="mdi" :class="nodeMeta(nodeProps.data.nodeType).icon"></span>
+                <MdiIcon :glyph="nodeMeta(nodeProps.data.nodeType).icon" />
               </span>
               <span class="flow-node__text">
                 <span class="flow-node__label">{{ nodeLabel(nodeProps.data) }}</span>
@@ -439,7 +440,7 @@ watch(automationId, async (id, prev) => {
                 title="Delete node"
                 @click.stop="onDeleteNode(nodeProps.id)"
               >
-                <span class="mdi mdi-close"></span>
+                <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
               </button>
               <template v-if="branchHandles(nodeProps.data).length">
                 <template
@@ -465,7 +466,7 @@ watch(automationId, async (id, prev) => {
         </VueFlow>
 
         <div v-if="isNarrow" class="builder__narrow">
-          <span class="mdi mdi-monitor"></span>
+          <span class="mdi mdi-monitor"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#monitor" width="24" height="24"></use></svg></span>
           The automation builder works best on a screen of at least 1024px.
         </div>
       </div>

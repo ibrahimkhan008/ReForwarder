@@ -316,7 +316,7 @@ onMounted(async () => {
                 title="Insert your signature (set under Mail Settings)"
                 @click="insertSignature"
               >
-                <span class="mdi mdi-signature-text"></span> Insert signature
+                <span class="mdi mdi-signature-text"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#brush" width="24" height="24"></use></svg></span> Insert signature
               </button>
             </div>
             <textarea id="compose-body" v-model="body" class="form-textarea compose-body" rows="12"></textarea>
@@ -336,11 +336,11 @@ onMounted(async () => {
             <p class="form-hint">Each attachment is malware-scanned (clamd) before it can be sent. A refused upload names the detection.</p>
             <ul v-if="attachments.length > 0" class="compose-attachment-list">
               <li v-for="(att, i) in attachments" :key="att.blob_hash" class="compose-attachment">
-                <span class="mdi mdi-paperclip"></span>
+                <span class="mdi mdi-paperclip"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5l6.7-6.7a3.5 3.5 0 0 1 5 5l-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8l8.3-8.3"/></g></svg></span>
                 <span class="compose-attachment-name">{{ att.name }}</span>
                 <span class="text-sm text-muted">{{ att.scan_state === 'clean' ? 'scanned clean' : 'scanner unavailable' }}</span>
                 <button class="btn btn-ghost btn-sm compose-attachment-remove" type="button" :aria-label="`Remove ${att.name}`" @click="removeAttachment(i)">
-                  <span class="mdi mdi-close"></span>
+                  <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
                 </button>
               </li>
             </ul>
@@ -348,7 +348,7 @@ onMounted(async () => {
 
           <div class="compose-actions">
             <button class="btn btn-primary" type="submit" :disabled="sending || uploading">
-              <span class="mdi mdi-send"></span>
+              <span class="mdi mdi-send"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#send-1" width="24" height="24"></use></svg></span>
               {{ sending ? 'Sending…' : 'Send' }}
             </button>
             <button class="btn btn-secondary" type="button" :disabled="draftSaving || uploading" @click="saveDraft">

@@ -42,7 +42,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
       @click="open = !open"
     >
       <span class="msel__summary">{{ summary }}</span>
-      <span class="mdi mdi-chevron-down msel__chevron"></span>
+      <span class="mdi mdi-chevron-down msel__chevron"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#chevron-down" width="24" height="24"></use></svg></span>
     </button>
     <div v-if="open" class="msel__menu">
       <label v-for="o in options" :key="o.value" class="msel__option">

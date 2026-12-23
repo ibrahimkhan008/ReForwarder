@@ -304,7 +304,7 @@ function switchToVisualBuilder() {
     <div class="editor-header">
       <div class="editor-header-left">
         <button class="btn btn-secondary btn-sm" @click="goBack">
-          <span class="mdi mdi-arrow-left"></span> Back
+          <span class="mdi mdi-arrow-left"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#arrow-left" width="24" height="24"></use></svg></span> Back
         </button>
         <div class="editor-title">
           <h2>{{ template?.name || 'Template' }}</h2>
@@ -317,7 +317,7 @@ function switchToVisualBuilder() {
       </div>
       <div class="editor-header-right">
         <button class="btn btn-secondary btn-sm" @click="switchToVisualBuilder">
-          <span class="mdi mdi-palette-outline"></span> Visual Builder
+          <span class="mdi mdi-palette-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#paint-bucket" width="24" height="24"></use></svg></span> Visual Builder
         </button>
         <button
           class="btn btn-secondary btn-sm"

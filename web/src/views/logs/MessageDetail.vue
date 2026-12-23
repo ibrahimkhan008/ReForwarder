@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { logsApi } from '../../api/logs'
@@ -250,7 +251,7 @@ function copy(key: string, text: string) {
                 <td style="font-family: var(--font-mono); font-size: 13px">
                   {{ message.uuid }}
                   <button class="copy-btn" type="button" title="Copy UUID" @click="copy('uuid', message!.uuid)">
-                    <span class="mdi" :class="copiedKey === 'uuid' ? 'mdi-check' : 'mdi-content-copy'"></span>
+                    <MdiIcon :glyph="copiedKey === 'uuid' ? 'mdi-check' : 'mdi-content-copy'" />
                   </button>
                 </td>
               </tr>
@@ -327,7 +328,7 @@ function copy(key: string, text: string) {
                       :class="eventMeta(ev.type).cls"
                       :title="`${formatDate(ev.occurred_at)}${ev.url ? ' · ' + ev.url : ''}${ev.error ? ' · ' + ev.error : ''}`"
                     >
-                      <span class="mdi" :class="eventMeta(ev.type).icon"></span>
+                      <MdiIcon :glyph="eventMeta(ev.type).icon" />
                       {{ ev.type }}
                       <span v-if="eventClassification(ev)" class="event-classification">
                         · {{ eventClassification(ev).replace(/_/g, ' ') }}
@@ -345,7 +346,7 @@ function copy(key: string, text: string) {
         <!-- Privacy notice in place of the preview: the instance hides bodies. -->
         <template v-if="redacted">
           <div class="card-body" style="text-align: center; padding: 48px 24px;">
-            <span class="mdi mdi-eye-off" style="font-size: 48px; color: var(--text-muted); display: block; margin-bottom: 12px;"></span>
+            <span class="mdi mdi-eye-off" style="font-size: 48px; color: var(--text-muted); display: block; margin-bottom: 12px;"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#eye-slash-outline" width="24" height="24"></use></svg></span>
             <h3 style="margin: 0 0 8px; color: var(--text-secondary);">Content Hidden</h3>
             <p style="color: var(--text-muted); margin: 0;">Email body content is not available, email content disabled for privacy.</p>
           </div>
@@ -386,7 +387,7 @@ function copy(key: string, text: string) {
               <div class="code-head">
                 <span class="code-head__label">Render data</span>
                 <button class="copy-btn" type="button" @click="copy('data', templateDataJson)">
-                  <span class="mdi" :class="copiedKey === 'data' ? 'mdi-check' : 'mdi-content-copy'"></span>
+                  <MdiIcon :glyph="copiedKey === 'data' ? 'mdi-check' : 'mdi-content-copy'" />
                   {{ copiedKey === 'data' ? 'Copied' : 'Copy' }}
                 </button>
               </div>
@@ -397,7 +398,7 @@ function copy(key: string, text: string) {
               <div class="code-head">
                 <span class="code-head__label">Headers, identifiers &amp; send params</span>
                 <button class="copy-btn" type="button" @click="copy('meta', metadataJson)">
-                  <span class="mdi" :class="copiedKey === 'meta' ? 'mdi-check' : 'mdi-content-copy'"></span>
+                  <MdiIcon :glyph="copiedKey === 'meta' ? 'mdi-check' : 'mdi-content-copy'" />
                   {{ copiedKey === 'meta' ? 'Copied' : 'Copy' }}
                 </button>
               </div>

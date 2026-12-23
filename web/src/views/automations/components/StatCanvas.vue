@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { computed, onMounted } from 'vue'
 import { useVueFlow, VueFlow, Handle, Position, type Node, type Edge } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -162,7 +163,7 @@ onMounted(() => {
         >
           <Handle v-if="!nodeProps.data.isTrigger" type="target" :position="Position.Left" class="stat-node__handle" />
           <div class="stat-node__head">
-            <span class="stat-node__icon"><span class="mdi" :class="nodeProps.data.icon"></span></span>
+            <span class="stat-node__icon"><MdiIcon :glyph="nodeProps.data.icon" /></span>
             <span class="stat-node__label">{{ nodeProps.data.label }}</span>
           </div>
           <span class="stat-node__summary">{{ nodeProps.data.summary }}</span>

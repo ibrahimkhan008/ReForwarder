@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
     <div class="builder-header">
       <div class="builder-header-left">
         <button class="btn btn-secondary btn-sm" @click="goBack">
-          <span class="mdi mdi-arrow-left"></span> Back
+          <span class="mdi mdi-arrow-left"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#arrow-left" width="24" height="24"></use></svg></span> Back
         </button>
         <div class="builder-title">
           <h2>{{ template?.name || 'Template' }}</h2>
@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="builder-header-right">
         <button class="btn btn-secondary btn-sm" @click="switchToCodeEditor">
-          <span class="mdi mdi-code-tags"></span> Code Editor
+          <span class="mdi mdi-code-tags"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#coding" width="24" height="24"></use></svg></span> Code Editor
         </button>
         <button
           class="btn btn-primary btn-sm"

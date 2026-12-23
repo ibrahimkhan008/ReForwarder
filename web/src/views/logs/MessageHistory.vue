@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { logsApi } from '../../api/logs'
@@ -258,7 +259,7 @@ onMounted(() => {
       <div style="display: flex; gap: 8px">
         <button class="btn btn-secondary" @click="exportCsv">Export CSV</button>
         <button class="btn btn-secondary" :disabled="loading" @click="refresh">
-          <span class="mdi" :class="loading ? 'mdi-loading mdi-spin' : 'mdi-refresh'"></span>
+          <MdiIcon :glyph="loading ? 'mdi-loading mdi-spin' : 'mdi-refresh'" />
           Refresh
         </button>
       </div>
@@ -268,7 +269,7 @@ onMounted(() => {
          rejections were classified over the recorded timeline. -->
     <div v-if="classifications && classificationsTotal > 0" class="card classification-card">
       <div class="card-body classification-row">
-        <span class="mdi mdi-chart-donut classification-icon"></span>
+        <span class="mdi mdi-chart-donut classification-icon"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#doughnut" width="24" height="24"></use></svg></span>
         <div class="classification-chips">
           <span class="classification-title">
             Bounce classifications
@@ -299,7 +300,7 @@ onMounted(() => {
             :aria-pressed="statuses.includes(s.value)"
             @click="toggleStatus(s.value)"
           >
-            <span class="mdi" :class="s.icon"></span>
+            <MdiIcon :glyph="s.icon" />
             {{ s.label }}
           </button>
         </div>
@@ -312,7 +313,7 @@ onMounted(() => {
               :class="{ 'filter-chip--active': filters[f.key] }"
               @click="openFilter === f.key ? cancelPopover() : openPopover(f.key)"
             >
-              <span class="mdi mdi-filter-variant"></span>
+              <span class="mdi mdi-filter-variant"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.5 7.5V19l-3 1.5v-8L4 5z"/></g></svg></span>
               <span class="filter-chip__label">{{ f.label }}</span>
               <span v-if="filters[f.key]" class="filter-chip__value" :title="filters[f.key]">{{ truncate(filters[f.key], 18) }}</span>
             </button>
@@ -332,7 +333,7 @@ onMounted(() => {
             </div>
           </div>
           <button v-if="hasActiveFilters" type="button" class="filter-chip filter-chip--clear" @click="clearAll">
-            <span class="mdi mdi-close"></span>
+            <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
             Clear All
           </button>
         </div>
@@ -423,7 +424,7 @@ onMounted(() => {
                       :class="eventMeta(ev.type).cls"
                       :title="`${ev.type} · ${formatDate(ev.occurred_at)}`"
                     >
-                      <span class="mdi" :class="eventMeta(ev.type).icon"></span>
+                      <MdiIcon :glyph="eventMeta(ev.type).icon" />
                       {{ ev.type }}
                     </span>
                     <span v-if="row.events.length === 0" class="text-muted">—</span>

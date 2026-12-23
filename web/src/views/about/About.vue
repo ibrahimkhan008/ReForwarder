@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { ref, onMounted } from 'vue'
 import { infoApi, type AppInfo } from '../../api/info'
 
@@ -124,7 +125,7 @@ onMounted(async () => {
           <div v-for="cap in capabilities" :key="cap.title" class="card feature-card">
             <div class="card-body">
               <h3 class="feature-title">
-                <span class="mdi feature-icon" :class="cap.icon"></span>
+                <MdiIcon class="feature-icon" :glyph="cap.icon" />
                 {{ cap.title }}
               </h3>
               <ul class="feature-list">
@@ -150,7 +151,7 @@ onMounted(async () => {
                 class="about-link"
               >
                 <span class="about-link-left">
-                  <span class="mdi about-link-icon" :class="link.mdi"></span>
+                  <MdiIcon class="about-link-icon" :glyph="link.mdi" />
                   <span class="about-link-title">{{ link.title }}</span>
                 </span>
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
@@ -167,7 +168,7 @@ onMounted(async () => {
         <p class="about-powered">
           Powered by
           <a href="https://github.com/jkaninda/okapi" target="_blank" rel="noopener noreferrer">
-            <span class="mdi mdi-github"></span> Okapi
+            <span class="mdi mdi-github"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#github" width="24" height="24"></use></svg></span> Okapi
           </a>
         </p>
         <p>&copy; {{ new Date().getFullYear() }} Jonas Kaninda and contributors</p>

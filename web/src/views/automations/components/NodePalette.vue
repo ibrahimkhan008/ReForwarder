@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { NODE_META, type BuilderNodeType } from '../../../composables/useAutomationBuilder'
 
 /**
@@ -80,7 +81,7 @@ function onClick(type: BuilderNodeType) {
         @click="onClick(type)"
       >
         <span class="palette__icon" :class="`palette__icon--${NODE_META[type].color}`">
-          <span class="mdi" :class="NODE_META[type].icon"></span>
+          <MdiIcon :glyph="NODE_META[type].icon" />
         </span>
         <span class="palette__text">
           <span class="palette__label">{{ NODE_META[type].label }}</span>

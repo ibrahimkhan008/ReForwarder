@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { adminApi } from '../../api/admin'
@@ -261,7 +262,7 @@ const { watchClickStart, confirmClickEnd } = useModalSafeClose(() => {
       </div>
 
       <div v-else-if="users.length === 0" class="empty-state">
-        <span class="mdi mdi-account-multiple-outline" style="font-size: 44px; display: block; margin-bottom: 10px;"></span>
+        <span class="mdi mdi-account-multiple-outline" style="font-size: 44px; display: block; margin-bottom: 10px;"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#users" width="24" height="24"></use></svg></span>
         <h3>No users found</h3>
         <p v-if="search">No users match “{{ search }}”.</p>
         <p v-else>There are no registered users yet.</p>
@@ -304,20 +305,20 @@ const { watchClickStart, confirmClickEnd } = useModalSafeClose(() => {
               <td>
                 <div class="table-actions">
                   <button class="btn btn-icon btn-icon-muted" title="Edit role" @click.stop="startEdit(user)">
-                    <span class="mdi mdi-pencil-outline"></span>
+                    <span class="mdi mdi-pencil-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#pencil" width="24" height="24"></use></svg></span>
                   </button>
                   <button
                     class="btn btn-icon btn-icon-muted"
                     :title="user.active ? 'Disable user' : 'Enable user'"
                     @click.stop="toggleActive(user)"
                   >
-                    <span class="mdi" :class="user.active ? 'mdi-account-off-outline' : 'mdi-account-check-outline'"></span>
+                    <MdiIcon :glyph="user.active ? 'mdi-account-off-outline' : 'mdi-account-check-outline'" />
                   </button>
                   <button class="btn btn-icon btn-icon-danger" title="Delete user" @click.stop="deleteUser(user)">
-                    <span class="mdi mdi-trash-can-outline"></span>
+                    <span class="mdi mdi-trash-can-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#trash-2" width="24" height="24"></use></svg></span>
                   </button>
                   <button v-if="!user.active" class="btn btn-icon btn-icon-danger" title="Force delete (permanent)" @click.stop="forceDeleteUser(user)">
-                    <span class="mdi mdi-delete-alert-outline"></span>
+                    <span class="mdi mdi-delete-alert-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#trash-2" width="24" height="24"></use></svg></span>
                   </button>
                 </div>
               </td>

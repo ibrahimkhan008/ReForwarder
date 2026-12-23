@@ -19,6 +19,7 @@
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { mailApi, formatBytes, hasFlag } from '../../api/mail'
@@ -303,10 +304,10 @@ watch(currentFolderId, async (id, old) => {
       </div>
       <div class="mail-header-actions">
         <router-link class="btn btn-primary" :to="{ name: 'mail-compose' }">
-          <span class="mdi mdi-pencil"></span> Compose
+          <span class="mdi-pencil"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#pencil" width="24" height="24"></use></svg></span> Compose
         </router-link>
         <router-link class="btn btn-secondary" :to="{ name: 'mail-settings' }">
-          <span class="mdi mdi-cog"></span> Settings
+          <span class="mdi mdi-cog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#gear" width="24" height="24"></use></svg></span> Settings
         </router-link>
       </div>
     </div>
@@ -335,7 +336,7 @@ watch(currentFolderId, async (id, old) => {
             type="button"
             @click="selectFolder(node.folder.id)"
           >
-            <span class="mdi" :class="node.folder.name.toUpperCase() === 'INBOX' ? 'mdi-inbox' : 'mdi-folder-outline'"></span>
+            <MdiIcon :glyph="node.folder.name.toUpperCase() === 'INBOX' ? 'mdi-inbox' : 'mdi-folder-outline'" />
             <span class="mail-folder-name">{{ node.folder.name }}</span>
             <span v-if="node.folder.unseen_count > 0" class="badge badge-secondary mail-unseen">{{ node.folder.unseen_count }}</span>
           </button>
@@ -435,9 +436,9 @@ watch(currentFolderId, async (id, old) => {
                   <span class="mail-from" :class="{ 'mail-from-unread': !hasFlag(m, 'seen') }">{{ m.from }}</span>
                 </td>
                 <td class="mail-col-subject">
-                  <span class="mdi mdi-star mail-flagged-icon" v-if="hasFlag(m, 'flagged')" title="Flagged"></span>
-                  <span class="mdi mdi-reply" v-if="hasFlag(m, 'answered')" title="Answered"></span>
-                  <span class="mdi mdi-paperclip" v-if="m.has_attachments" title="Has attachments"></span>
+                  <span class="mdi mdi-star mail-flagged-icon" v-if="hasFlag(m, 'flagged')" title="Flagged"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#star" width="24" height="24"></use></svg></span>
+                  <span class="mdi mdi-reply" v-if="hasFlag(m, 'answered')" title="Answered"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#reply" width="24" height="24"></use></svg></span>
+                  <span class="mdi mdi-paperclip" v-if="m.has_attachments" title="Has attachments"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5l6.7-6.7a3.5 3.5 0 0 1 5 5l-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8l8.3-8.3"/></g></svg></span>
                   <span class="mail-subject">{{ m.subject || '(no subject)' }}</span>
                   <span class="mail-snippet text-muted">{{ m.snippet }}</span>
                 </td>

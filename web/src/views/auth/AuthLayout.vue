@@ -39,12 +39,12 @@ const theme = useThemeStore()
             and delivery from one place.
           </p>
           <ul class="auth-hero-features">
-            <li><span class="mdi mdi-email-fast-outline"></span> Outbound &amp; inbound email</li>
-            <li><span class="mdi mdi-file-document-multiple-outline"></span> Domains &amp; DNS authentication</li>
-            <li><span class="mdi mdi-bullhorn-outline"></span> Templates &amp; campaigns</li>
-            <li><span class="mdi mdi-webhook"></span> Inbound forwarding &amp; webhooks</li>
-            <li><span class="mdi mdi-chart-areaspline"></span> Delivery analytics &amp; tracking</li>
-            <li><span class="mdi mdi-account-group-outline"></span> Workspaces &amp; RBAC</li>
+            <li><span class="mdi mdi-email-fast-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#mail-send" width="24" height="24"></use></svg></span> Outbound &amp; inbound email</li>
+            <li><span class="mdi mdi-file-document-multiple-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#file" width="24" height="24"></use></svg></span> Domains &amp; DNS authentication</li>
+            <li><span class="mdi mdi-bullhorn-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#mega-phone" width="24" height="24"></use></svg></span> Templates &amp; campaigns</li>
+            <li><span class="mdi mdi-webhook"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#webhook" width="24" height="24"></use></svg></span> Inbound forwarding &amp; webhooks</li>
+            <li><span class="mdi mdi-chart-areaspline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#graph-up" width="24" height="24"></use></svg></span> Delivery analytics &amp; tracking</li>
+            <li><span class="mdi mdi-account-group-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#users" width="24" height="24"></use></svg></span> Workspaces &amp; RBAC</li>
           </ul>
         </div>
 

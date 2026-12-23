@@ -187,14 +187,14 @@ function relativeTime(date: string): string {
         <p class="page-description">Reusable filters that group subscribers by their attributes and engagement.</p>
       </div>
       <button v-if="wsStore.canEdit" class="btn btn-primary" @click="openCreate">
-        <span class="mdi mdi-plus"></span>
+        <span class="mdi mdi-plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#plus" width="24" height="24"></use></svg></span>
         Create Segment
       </button>
     </div>
 
     <div v-if="errorBanner" class="banner" role="alert">
       <div class="banner-title">
-        <span class="mdi mdi-alert-circle-outline"></span>
+        <span class="mdi mdi-alert-circle-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#alert-circle" width="24" height="24"></use></svg></span>
         {{ errorBanner.message }}
       </div>
       <ul v-if="errorBanner.validationErrors.length" class="banner-list">
@@ -204,7 +204,7 @@ function relativeTime(date: string): string {
         <button class="btn btn-sm btn-secondary" @click="load(pageable.current_page)">Retry</button>
       </div>
       <button class="banner-close" aria-label="Dismiss" @click="errorBanner = null">
-        <span class="mdi mdi-close"></span>
+        <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
       </button>
     </div>
 
@@ -220,11 +220,11 @@ function relativeTime(date: string): string {
 
       <template v-else>
         <div v-if="!hasAny" class="empty-state">
-          <span class="mdi mdi-shape-outline empty-state__icon"></span>
+          <span class="mdi mdi-shape-outline empty-state__icon"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#frame" width="24" height="24"></use></svg></span>
           <h3>No segments yet</h3>
           <p>Create a segment to target subscribers by attributes and engagement.</p>
           <button v-if="wsStore.canEdit" class="btn btn-primary" @click="openCreate">
-            <span class="mdi mdi-plus"></span>
+            <span class="mdi mdi-plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#plus" width="24" height="24"></use></svg></span>
             Create Segment
           </button>
         </div>

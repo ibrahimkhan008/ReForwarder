@@ -173,7 +173,7 @@ function formatDate(date: string) {
                 <td>
                   <div class="table-actions">
                     <button class="btn btn-icon btn-icon-danger" title="Remove entry" @click="deleteEntry(entry)">
-                      <span class="mdi mdi-trash-can-outline"></span>
+                      <span class="mdi mdi-trash-can-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#trash-2" width="24" height="24"></use></svg></span>
                     </button>
                   </div>
                 </td>

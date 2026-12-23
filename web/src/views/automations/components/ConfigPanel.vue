@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { computed, ref, watch } from 'vue'
 import type { GraphNode } from '@vue-flow/core'
 import SearchableSelect from '../../../components/SearchableSelect.vue'
@@ -308,14 +309,14 @@ function targetFor(key: string): string {
   <aside class="cfg">
     <header class="cfg__header">
       <span class="cfg__icon" :class="`cfg__icon--${meta.color}`">
-        <span class="mdi" :class="meta.icon"></span>
+        <MdiIcon :glyph="meta.icon" />
       </span>
       <div class="cfg__heading">
         <h2>{{ meta.label }}</h2>
         <span class="cfg__node-id">{{ nodeId }}</span>
       </div>
       <button class="cfg__close" aria-label="Close panel" @click="emit('close')">
-        <span class="mdi mdi-close"></span>
+        <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
       </button>
     </header>
 
@@ -417,7 +418,7 @@ function targetFor(key: string): string {
                   <option v-for="o in DIRECT_FIELDS" :key="o.value" :value="o.value">{{ o.label }}</option>
                 </select>
                 <button class="cfg-cond__remove" aria-label="Remove condition" @click="removeCondition(i)">
-                  <span class="mdi mdi-close"></span>
+                  <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
                 </button>
               </div>
               <input
@@ -455,7 +456,7 @@ function targetFor(key: string): string {
               </div>
             </div>
             <button class="cfg-add" type="button" @click="addCondition()">
-              <span class="mdi mdi-plus"></span> Add condition
+              <span class="mdi mdi-plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#plus" width="24" height="24"></use></svg></span> Add condition
             </button>
           </div>
         </div>
@@ -522,7 +523,7 @@ function targetFor(key: string): string {
           />
         </div>
         <p class="cfg-note">
-          <span class="mdi mdi-information-outline"></span>
+          <span class="mdi mdi-information-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#info-outline" width="24" height="24"></use></svg></span>
           Email nodes require the automation list.
         </p>
       </template>
@@ -542,7 +543,7 @@ function targetFor(key: string): string {
                   <option v-for="o in DIRECT_FIELDS" :key="o.value" :value="o.value">{{ o.label }}</option>
                 </select>
                 <button class="cfg-cond__remove" aria-label="Remove condition" @click="removeCondition(i)">
-                  <span class="mdi mdi-close"></span>
+                  <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
                 </button>
               </div>
               <input
@@ -580,7 +581,7 @@ function targetFor(key: string): string {
               </div>
             </div>
             <button class="cfg-add" type="button" @click="addCondition()">
-              <span class="mdi mdi-plus"></span> Add condition
+              <span class="mdi mdi-plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#plus" width="24" height="24"></use></svg></span> Add condition
             </button>
           </div>
         </div>
@@ -621,7 +622,7 @@ function targetFor(key: string): string {
                   @input="patchVariant(i, { name: ($event.target as HTMLInputElement).value })"
                 />
                 <button class="cfg-cond__remove" aria-label="Remove variant" @click="removeVariant(i)">
-                  <span class="mdi mdi-close"></span>
+                  <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
                 </button>
               </div>
               <div class="cfg-cond__row">
@@ -644,7 +645,7 @@ function targetFor(key: string): string {
               </div>
             </div>
             <button class="cfg-add" type="button" @click="addVariant()">
-              <span class="mdi mdi-plus"></span> Add variant
+              <span class="mdi mdi-plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#plus" width="24" height="24"></use></svg></span> Add variant
             </button>
           </div>
         </div>
@@ -711,7 +712,7 @@ function targetFor(key: string): string {
                   @change="patchHeader(key, ($event.target as HTMLInputElement).value, String(value))"
                 />
                 <button class="cfg-cond__remove" aria-label="Remove header" @click="removeHeader(key)">
-                  <span class="mdi mdi-close"></span>
+                  <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
                 </button>
               </div>
               <input
@@ -722,7 +723,7 @@ function targetFor(key: string): string {
               />
             </div>
             <button class="cfg-add" type="button" @click="addHeader()">
-              <span class="mdi mdi-plus"></span> Add header
+              <span class="mdi mdi-plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#plus" width="24" height="24"></use></svg></span> Add header
             </button>
           </div>
         </div>
@@ -751,7 +752,7 @@ function targetFor(key: string): string {
 
     <footer class="cfg__footer">
       <button v-if="nodeType !== 'trigger'" class="btn btn-danger btn-sm" @click="emit('delete')">
-        <span class="mdi mdi-delete-outline"></span>
+        <span class="mdi mdi-delete-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#trash" width="24" height="24"></use></svg></span>
         Delete node
       </button>
     </footer>

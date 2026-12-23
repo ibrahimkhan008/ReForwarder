@@ -222,7 +222,7 @@ function parseHeaders(json: string): Record<string, string> | null {
       <div class="card">
         <template v-if="contentRedacted">
           <div class="card-body" style="text-align: center; padding: 48px 24px;">
-            <span class="mdi mdi-eye-off" style="font-size: 48px; color: var(--text-muted); display: block; margin-bottom: 12px;"></span>
+            <span class="mdi mdi-eye-off" style="font-size: 48px; color: var(--text-muted); display: block; margin-bottom: 12px;"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#eye-slash-outline" width="24" height="24"></use></svg></span>
             <h3 style="margin: 0 0 8px; color: var(--text-secondary);">Content Hidden</h3>
             <p style="color: var(--text-muted); margin: 0;">Email body content is not available, email content disabled for privacy.</p>
           </div>

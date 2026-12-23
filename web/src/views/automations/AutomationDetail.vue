@@ -260,7 +260,7 @@ function closeDrawer() {
           <p class="page-description">
             <span :class="statusBadgeClass(automation.status)">{{ statusLabel(automation.status) }}</span>
             <span class="detail-meta">
-              <span class="mdi mdi-bolt"></span> {{ triggerLabel() }}
+              <span class="mdi mdi-bolt"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#activity-2" width="24" height="24"></use></svg></span> {{ triggerLabel() }}
               <span class="detail-meta__sep">·</span> {{ FREQUENCY_LABELS[automation.trigger_config?.frequency] ?? 'Once per contact' }}
               <span class="detail-meta__sep">·</span> {{ listName(automation.list_id) }}
             </span>
@@ -284,7 +284,7 @@ function closeDrawer() {
             Pause
           </button>
           <button class="btn btn-secondary" @click="router.push(`/automations/${automation.id}/edit`)">
-            <span class="mdi mdi-pencil-outline"></span>
+            <span class="mdi mdi-pencil-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#pencil" width="24" height="24"></use></svg></span>
             Edit
           </button>
           <button class="btn btn-secondary" :disabled="busy" @click="duplicate">Duplicate</button>
@@ -293,14 +293,14 @@ function closeDrawer() {
 
       <div v-if="errorBanner" class="banner" role="alert">
         <div class="banner-title">
-          <span class="mdi mdi-alert-circle-outline"></span>
+          <span class="mdi mdi-alert-circle-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#alert-circle" width="24" height="24"></use></svg></span>
           {{ errorBanner.message }}
         </div>
         <ul v-if="errorBanner.validationErrors.length" class="banner-list">
           <li v-for="(err, i) in errorBanner.validationErrors" :key="i">{{ err }}</li>
         </ul>
         <button class="banner-close" aria-label="Dismiss" @click="errorBanner = null">
-          <span class="mdi mdi-close"></span>
+          <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
         </button>
       </div>
 
@@ -309,7 +309,7 @@ function closeDrawer() {
           <div class="stat-header">
             <div class="stat-label">Enrolled</div>
             <div class="stat-icon stat-icon-secondary">
-              <span class="mdi mdi-account-plus-outline"></span>
+              <span class="mdi mdi-account-plus-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#user-plus" width="24" height="24"></use></svg></span>
             </div>
           </div>
           <div class="stat-value">{{ (stats?.enrolled ?? automation.stats?.enrolled ?? 0).toLocaleString() }}</div>
@@ -318,7 +318,7 @@ function closeDrawer() {
           <div class="stat-header">
             <div class="stat-label">Completed</div>
             <div class="stat-icon stat-icon-success">
-              <span class="mdi mdi-check-circle-outline"></span>
+              <span class="mdi mdi-check-circle-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#check-circle" width="24" height="24"></use></svg></span>
             </div>
           </div>
           <div class="stat-value">{{ (stats?.completed ?? automation.stats?.completed ?? 0).toLocaleString() }}</div>
@@ -327,7 +327,7 @@ function closeDrawer() {
           <div class="stat-header">
             <div class="stat-label">Exited</div>
             <div class="stat-icon stat-icon-info">
-              <span class="mdi mdi-exit-run"></span>
+              <span class="mdi mdi-exit-run"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#logout" width="24" height="24"></use></svg></span>
             </div>
           </div>
           <div class="stat-value">{{ (stats?.exited ?? automation.stats?.exited ?? 0).toLocaleString() }}</div>
@@ -336,7 +336,7 @@ function closeDrawer() {
           <div class="stat-header">
             <div class="stat-label">Failed</div>
             <div class="stat-icon stat-icon-danger">
-              <span class="mdi mdi-alert-circle-outline"></span>
+              <span class="mdi mdi-alert-circle-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#alert-circle" width="24" height="24"></use></svg></span>
             </div>
           </div>
           <div class="stat-value" :style="(stats?.failed ?? automation.stats?.failed) ? 'color: var(--danger-text)' : undefined">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MdiIcon from '@/components/icons/MdiIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { logsApi } from '../../api/logs'
@@ -185,11 +186,11 @@ function formatDate(date: string) {
       </div>
       <div class="header-actions">
         <button class="btn btn-secondary" :disabled="loading" @click="refresh">
-          <span class="mdi" :class="loading ? 'mdi-loading mdi-spin' : 'mdi-refresh'"></span>
+          <MdiIcon :glyph="loading ? 'mdi-loading mdi-spin' : 'mdi-refresh'" />
           Refresh
         </button>
         <button class="btn btn-primary" @click="exportCsv">
-          <span class="mdi mdi-download"></span>
+          <span class="mdi mdi-download"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#file-download" width="24" height="24"></use></svg></span>
           Export CSV
         </button>
       </div>
@@ -205,7 +206,7 @@ function formatDate(date: string) {
             :class="{ 'scope-pill--active': scope === 'workspace' }"
             @click="setScope('workspace')"
           >
-            <span class="mdi mdi-briefcase-outline"></span>
+            <span class="mdi mdi-briefcase-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#briefcase" width="24" height="24"></use></svg></span>
             This Workspace
           </button>
           <button
@@ -215,7 +216,7 @@ function formatDate(date: string) {
             :class="{ 'scope-pill--active': scope === 'deployment' }"
             @click="setScope('deployment')"
           >
-            <span class="mdi mdi-earth"></span>
+            <span class="mdi mdi-earth"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#globe" width="24" height="24"></use></svg></span>
             Whole deployment
           </button>
         </div>
@@ -228,7 +229,7 @@ function formatDate(date: string) {
               :class="{ 'filter-chip--active': filters[f.key] }"
               @click="openFilter === f.key ? cancelPopover() : openPopover(f.key)"
             >
-              <span class="mdi mdi-filter-variant"></span>
+              <span class="mdi mdi-filter-variant"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.5 7.5V19l-3 1.5v-8L4 5z"/></g></svg></span>
               <span class="filter-chip__label">{{ f.label }}</span>
               <span v-if="filters[f.key]" class="filter-chip__value" :title="filters[f.key]">{{ truncate(filters[f.key], 18) }}</span>
             </button>
@@ -263,7 +264,7 @@ function formatDate(date: string) {
               :class="{ 'filter-chip--active': outcome }"
               @click="openFilter === 'outcome' ? cancelPopover() : openPopover('outcome')"
             >
-              <span class="mdi mdi-filter-variant"></span>
+              <span class="mdi mdi-filter-variant"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.5 7.5V19l-3 1.5v-8L4 5z"/></g></svg></span>
               <span class="filter-chip__label">Outcome</span>
               <span v-if="outcome" class="filter-chip__value">{{ outcome }}</span>
             </button>
@@ -281,7 +282,7 @@ function formatDate(date: string) {
           </div>
 
           <button v-if="hasActiveFilters" type="button" class="filter-chip filter-chip--clear" @click="clearAll">
-            <span class="mdi mdi-close"></span>
+            <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
             Clear All
           </button>
         </div>

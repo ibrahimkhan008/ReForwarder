@@ -318,21 +318,21 @@ function formatCount(count: number): string {
             <span v-if="segment" class="sdrawer__sub">{{ segment.name }}</span>
           </div>
           <button class="sdrawer__close" aria-label="Close" @click="emit('close')">
-            <span class="mdi mdi-close"></span>
+            <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
           </button>
         </header>
 
         <div class="sdrawer__body">
           <div v-if="banner" class="banner" role="alert">
             <div class="banner-title">
-              <span class="mdi mdi-alert-circle-outline"></span>
+              <span class="mdi mdi-alert-circle-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#alert-circle" width="24" height="24"></use></svg></span>
               {{ banner.message }}
             </div>
             <ul v-if="banner.validationErrors.length" class="banner-list">
               <li v-for="(err, i) in banner.validationErrors" :key="i">{{ err }}</li>
             </ul>
             <button class="banner-close" aria-label="Dismiss" @click="clientError = ''; errorBanner = null">
-              <span class="mdi mdi-close"></span>
+              <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
             </button>
           </div>
 
@@ -402,7 +402,7 @@ function formatCount(count: number): string {
                     aria-label="Remove group"
                     @click="removeGroup(gi)"
                   >
-                    <span class="mdi mdi-trash-can-outline"></span>
+                    <span class="mdi mdi-trash-can-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#trash-2" width="24" height="24"></use></svg></span>
                   </button>
                 </div>
 
@@ -424,7 +424,7 @@ function formatCount(count: number): string {
                       </optgroup>
                     </select>
                     <button class="sdrawer-cond__remove" aria-label="Remove condition" @click="removeRule(gi, ri)">
-                      <span class="mdi mdi-close"></span>
+                      <span class="mdi mdi-close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#cross" width="24" height="24"></use></svg></span>
                     </button>
                   </div>
 
@@ -480,13 +480,13 @@ function formatCount(count: number): string {
                 </div>
 
                 <button class="sdrawer-add" type="button" @click="addRule(gi)">
-                  <span class="mdi mdi-plus"></span> Add condition
+                  <span class="mdi mdi-plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#plus" width="24" height="24"></use></svg></span> Add condition
                 </button>
               </div>
             </template>
 
             <button class="sdrawer-add sdrawer-add--group" type="button" @click="addGroup()">
-              <span class="mdi mdi-plus"></span> Add group
+              <span class="mdi mdi-plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#plus" width="24" height="24"></use></svg></span> Add group
             </button>
           </div>
 

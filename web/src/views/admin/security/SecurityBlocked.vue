@@ -331,10 +331,10 @@ const { watchClickStart, confirmClickEnd } = useModalSafeClose(() => {
                 <td>
                   <div class="table-actions" @click.stop>
                     <button class="btn btn-icon btn-icon-muted" title="View details" @click="openDetail(ban)">
-                      <span class="mdi mdi-eye-outline"></span>
+                      <span class="mdi mdi-eye-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#eye-outline" width="24" height="24"></use></svg></span>
                     </button>
                     <button class="btn btn-icon btn-icon-danger" title="Unblock" @click="unban(ban)">
-                      <span class="mdi mdi-lock-open-variant-outline"></span>
+                      <span class="mdi mdi-lock-open-variant-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.3"/></g></svg></span>
                     </button>
                     <button
                       class="btn btn-icon btn-icon-muted"
@@ -342,10 +342,10 @@ const { watchClickStart, confirmClickEnd } = useModalSafeClose(() => {
                       :disabled="!ban.expires_at"
                       @click="openDetail(ban)"
                     >
-                      <span class="mdi mdi-clock-outline"></span>
+                      <span class="mdi mdi-clock-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#time" width="24" height="24"></use></svg></span>
                     </button>
                     <button class="btn btn-icon btn-icon-muted" title="Add to allowlist" @click="allowlistAddress(ban.ip_address)">
-                      <span class="mdi mdi-shield-check-outline"></span>
+                      <span class="mdi mdi-shield-check-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#shield" width="24" height="24"></use></svg></span>
                     </button>
                   </div>
                 </td>
@@ -402,7 +402,7 @@ const { watchClickStart, confirmClickEnd } = useModalSafeClose(() => {
         </div>
         <div class="modal-footer">
           <button class="btn btn-secondary" @click="allowlistAddress(selected.ip_address)">
-            <span class="mdi mdi-shield-check-outline"></span>
+            <span class="mdi mdi-shield-check-outline"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#shield" width="24" height="24"></use></svg></span>
             Add to allowlist
           </button>
           <button class="btn btn-danger" @click="unban(selected)">Unblock</button>
