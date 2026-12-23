@@ -36,11 +36,19 @@ const (
 	bounceTypeComplaint = "complaint"
 )
 
+// validBounceTypes is the closed set of bounce types both ingestion paths —
+// the authenticated POST /bounces and the legacy /webhooks/bounce webhook —
+// accept (RF-F053 parity).
+var validBounceTypes = map[string]bool{bounceTypeHard: true, bounceTypeSoft: true, bounceTypeComplaint: true}
+
 type BounceHandler struct {
 	bounceRepo      *repositories.BounceRepository
 	suppressionRepo *repositories.SuppressionRepository
 	emailRepo       *repositories.EmailRepository
 	dispatcher      *webhook.Dispatcher
+	// lookupEmail resolves an email UUID; a test seam over
+	// emailRepo.FindByUUID.
+	lookupEmail func(uuid string) (*models.Email, error)
 }
 type RecordBounceRequest struct {
 	Body struct {
@@ -52,7 +60,11 @@ type RecordBounceRequest struct {
 }
 
 func NewBounceHandler(bounceRepo *repositories.BounceRepository, suppressionRepo *repositories.SuppressionRepository, emailRepo *repositories.EmailRepository, dispatcher *webhook.Dispatcher) *BounceHandler {
-	return &BounceHandler{bounceRepo: bounceRepo, suppressionRepo: suppressionRepo, emailRepo: emailRepo, dispatcher: dispatcher}
+	h := &BounceHandler{bounceRepo: bounceRepo, suppressionRepo: suppressionRepo, emailRepo: emailRepo, dispatcher: dispatcher}
+	if emailRepo != nil {
+		h.lookupEmail = emailRepo.FindByUUID
+	}
+	return h
 }
 
 func (h *BounceHandler) Record(c *okapi.Context, req *RecordBounceRequest) error {
@@ -61,26 +73,17 @@ func (h *BounceHandler) Record(c *okapi.Context, req *RecordBounceRequest) error
 	}
 	scope := getScope(c)
 
-	validTypes := map[string]bool{bounceTypeHard: true, bounceTypeSoft: true, bounceTypeComplaint: true}
-	if !validTypes[req.Body.Type] {
+	if !validBounceTypes[req.Body.Type] {
 		return c.AbortBadRequest("invalid bounce type. Valid types: hard, soft, complaint")
 	}
 
-	em, err := h.emailRepo.FindByUUID(req.Body.EmailID)
+	em, err := h.lookupEmail(req.Body.EmailID)
 	if err != nil {
 		return c.AbortNotFound("email not found")
 	}
 
-	bounce := &models.Bounce{
-		UserID:      scope.UserID,
-		WorkspaceID: scope.WorkspaceID,
-		EmailID:     em.ID,
-		Recipient:   req.Body.Recipient,
-		Type:        models.BounceType(req.Body.Type),
-		Reason:      req.Body.Reason,
-	}
-
-	if err := h.bounceRepo.Create(bounce); err != nil {
+	bounce, err := h.chain().recordBounceRow(em, req.Body.Recipient, models.BounceType(req.Body.Type), req.Body.Reason)
+	if err != nil {
 		return c.AbortInternalServerError("failed to record bounce")
 	}
 
@@ -89,19 +92,8 @@ func (h *BounceHandler) Record(c *okapi.Context, req *RecordBounceRequest) error
 	// Auto-suppress on hard bounce or complaint. Kind is set explicitly so the
 	// row is distinguishable from a manual block in the suppression table.
 	if req.Body.Type == bounceTypeHard || req.Body.Type == bounceTypeComplaint {
-		kind := models.SuppressionKindBounce
-		if req.Body.Type == bounceTypeComplaint {
-			kind = models.SuppressionKindComplaint
-		}
-		suppression := &models.Suppression{
-			UserID:      scope.UserID,
-			WorkspaceID: scope.WorkspaceID,
-			Email:       req.Body.Recipient,
-			Kind:        kind,
-			Reason:      "auto-suppressed: " + req.Body.Type + " bounce",
-		}
 		// Ignore error if already suppressed
-		if err := h.suppressionRepo.Create(suppression); err == nil {
+		if err := h.suppressionRepo.Create(newAutoSuppression(scope.UserID, scope.WorkspaceID, req.Body.Recipient, models.BounceType(req.Body.Type))); err == nil {
 			metrics.IncrementSuppression()
 		}
 	}
@@ -109,15 +101,83 @@ func (h *BounceHandler) Record(c *okapi.Context, req *RecordBounceRequest) error
 	// Complaint webhook: high-value signal for senders to mirror into their own
 	// CRM. Mirrors the email.unsubscribed payload shape.
 	if req.Body.Type == bounceTypeComplaint {
-		h.emitComplained(em, req.Body.Recipient)
+		h.chain().emitComplained(em, req.Body.Recipient)
 	}
 
 	return created(c, bounce)
 }
 
+// bounceSideEffectChain bundles the repositories behind the bounce side
+// effects the authenticated POST /bounces and the legacy /webhooks/bounce
+// webhook share (RF-F053): the bounces row, the auto-suppression on hard
+// bounce or complaint, and the email.complained webhook emission.
+type bounceSideEffectChain struct {
+	bounceRepo      *repositories.BounceRepository
+	suppressionRepo *repositories.SuppressionRepository
+	dispatcher      *webhook.Dispatcher
+}
+
+// chain exposes this handler's repositories as the shared side-effect chain.
+func (h *BounceHandler) chain() bounceSideEffectChain {
+	return bounceSideEffectChain{bounceRepo: h.bounceRepo, suppressionRepo: h.suppressionRepo, dispatcher: h.dispatcher}
+}
+
+// recordBounceRow records the bounces row both ingestion paths write (RF-F053):
+// owned by the message's user and workspace, keyed on the message. A nil
+// repository (feature not wired) is a no-op.
+func (ch bounceSideEffectChain) recordBounceRow(em *models.Email, recipient string, bounceType models.BounceType, reason string) (*models.Bounce, error) {
+	if ch.bounceRepo == nil {
+		return nil, nil
+	}
+	bounce := &models.Bounce{
+		UserID:      em.UserID,
+		WorkspaceID: em.WorkspaceID,
+		EmailID:     em.ID,
+		Recipient:   recipient,
+		Type:        bounceType,
+		Reason:      reason,
+	}
+	if err := ch.bounceRepo.Create(bounce); err != nil {
+		return nil, err
+	}
+	return bounce, nil
+}
+
+// newAutoSuppression builds the auto-suppression row a hard bounce or
+// complaint creates — the kind distinguishes it from a manual block, the
+// reason names the trigger. This is the exact row POST /bounces writes, and
+// the legacy webhook reuses it so both paths suppress alike (RF-F053).
+func newAutoSuppression(userID uint, workspaceID *uint, recipient string, bounceType models.BounceType) *models.Suppression {
+	kind := models.SuppressionKindBounce
+	if bounceType == models.BounceTypeComplaint {
+		kind = models.SuppressionKindComplaint
+	}
+	return &models.Suppression{
+		UserID:      userID,
+		WorkspaceID: workspaceID,
+		Email:       recipient,
+		Kind:        kind,
+		Reason:      "auto-suppressed: " + string(bounceType) + " bounce",
+	}
+}
+
+// suppressOnBounce upserts the auto-suppression for one reported bounce and
+// counts it. Idempotent: an already-suppressed address is kept as it is. A nil
+// repository (feature not wired) is a no-op.
+func (ch bounceSideEffectChain) suppressOnBounce(userID uint, workspaceID *uint, recipient string, bounceType models.BounceType) {
+	if ch.suppressionRepo == nil {
+		return
+	}
+	if err := ch.suppressionRepo.Upsert(newAutoSuppression(userID, workspaceID, recipient, bounceType)); err == nil {
+		metrics.IncrementSuppression()
+	}
+}
+
 // emitComplained fires the email.complained webhook for a recorded complaint.
-func (h *BounceHandler) emitComplained(em *models.Email, addr string) {
-	if h.dispatcher == nil {
+// Mirrors the email.unsubscribed payload shape. A nil dispatcher (feature not
+// wired) is a no-op — the emission then rides RF-F099.
+func (ch bounceSideEffectChain) emitComplained(em *models.Email, addr string) {
+	if ch.dispatcher == nil {
 		return
 	}
 	payload := struct {
@@ -135,7 +195,7 @@ func (h *BounceHandler) emitComplained(em *models.Email, addr string) {
 	if err != nil {
 		return
 	}
-	h.dispatcher.DispatchJSON(em.UserID, em.WorkspaceID, "email.complained", body, em.Sender)
+	ch.dispatcher.DispatchJSON(em.UserID, em.WorkspaceID, "email.complained", body, em.Sender)
 }
 
 func (h *BounceHandler) List(c *okapi.Context, req *ListRequest) error {

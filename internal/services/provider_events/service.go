@@ -284,6 +284,7 @@ func (s *IngestionService) recordPermanentBounce(ctx context.Context, em *models
 			UserID:      em.UserID,
 			WorkspaceID: em.WorkspaceID,
 			Email:       recipient,
+			Kind:        models.SuppressionKindBounce,
 			Reason:      "auto-suppressed: provider " + string(cls) + " bounce (" + reason + ")",
 		}
 		if err := s.suppressionRepo.Upsert(suppression); err == nil {
@@ -318,7 +319,10 @@ func (s *IngestionService) recordPermanentBounce(ctx context.Context, em *models
 }
 
 // recordComplaint records a spam complaint: a Bounce row of type complaint,
-// the complained timeline event, and subscriber marking.
+// an auto-suppression with the complaint kind (the same suppression the
+// authenticated POST /bounces applies — RF-F053 closed the gap where this
+// chain only marked subscribers), the complained timeline event, and
+// subscriber marking.
 func (s *IngestionService) recordComplaint(ctx context.Context, em *models.Email, ev *NormalizedEvent, metadata map[string]any) {
 	recipient := eventRecipient(ev, em)
 	reason := firstNonEmptyStr(ev.Diagnostic, "spam complaint reported by "+ev.Provider)
@@ -334,6 +338,20 @@ func (s *IngestionService) recordComplaint(ctx context.Context, em *models.Email
 		}
 		if err := s.bounceRepo.Create(bounce); err == nil {
 			metrics.IncrementBounce(string(models.BounceTypeComplaint))
+		}
+	}
+
+	// A complaining address must not be mailed again.
+	if s.autoSuppress && s.suppressionRepo != nil {
+		suppression := &models.Suppression{
+			UserID:      em.UserID,
+			WorkspaceID: em.WorkspaceID,
+			Email:       recipient,
+			Kind:        models.SuppressionKindComplaint,
+			Reason:      "auto-suppressed: provider complaint (" + reason + ")",
+		}
+		if err := s.suppressionRepo.Upsert(suppression); err == nil {
+			metrics.IncrementSuppression()
 		}
 	}
 
