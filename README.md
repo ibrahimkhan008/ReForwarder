@@ -320,21 +320,15 @@ Planning details live in `docs/project/`: [FEATURE_INVENTORY.md](docs/project/FE
 
 ### In Progress
 
-- [ ] [RF-F104] Campaign duplication UI wired (2026-11-07); residual: campaign-level failed-recipient retry
-- [ ] [RF-F005] 2FA recovery codes
-- [ ] [RF-F014] Passkeys / WebAuthn
 - [ ] [RF-F015] Admin impersonation
-- [ ] [RF-F026] Domain deliverability health / diagnostics
 - [ ] [RF-F027] Domain-sending policy (strict verified-domain mode, R-23)
 - [ ] [RF-F028] DMARC aggregate report ingestion (rua)
-- [ ] [RF-F053] Legacy bounce webhook (/webhooks/bounce)
 - [ ] [RF-F081] System-info endpoint feature flags (Section-11 gate)
 - [ ] [RF-F082] API route contract gate (golden file + frontend spec)
 - [ ] [RF-F023] DNS record guidance depth — drift re-verification landed for provider-connected domains (RF-F120); SPF/DMARC parsing depth remains
-- [ ] [RF-F040] Per-domain inbound routing rules — the routing engine + forwarding + rules frontend landed (OB-2); the `/inbound-routes` rules-CRUD REST handler registration is the remaining integration pass (KNOWN_DRIFT)
 - [ ] [RF-F122] Sending IP pools, warm-up controls, and reputation monitoring (SF-07) — landed in OB-6 W3; remaining: blacklist alerts + abuse-response runbook (RF-B123 AC 3), metrics families (AC 4)
 - [ ] [RF-B118] Outbound MTA residuals — landed in OB-1 (`cdfa066`); remaining: GAP-48 queue hold/pause/throttle + latency metric, outbound SPF/DMARC alignment checks
-- [ ] [RF-B119] Inbound routing residuals — all seven waves landed (`b756f63`); remaining: the `/inbound-routes` rules-CRUD handler registration pass
+- [ ] [RF-B119] Inbound routing residuals — all seven waves landed (`b756f63`); the `/inbound-routes` rules-CRUD handler registration pass landed 2026-12-23 (RF-F040)
 - [ ] [RF-B120] Mailstore residuals — all five waves landed (`be9883f`); remaining: backup/restore/migration tooling (RF-B125 AC 2), orphan-object enumeration (GAP-45 remainder), size-based retention
 - [ ] [RF-B124] DNS automation + certificate lifecycle residuals — W1 DNS automation + W2 ACME/SNI landed (`ee38ca8`); remaining: DNS-01 via the reserved `CertSolver` seam, expiry monitoring/alerting, 8-of-11 provider adapters
 - [ ] [RF-B125] Deployment/DR residuals — deployment + Redis-HA runbooks and the failover drill landed (`ee38ca8`); remaining: tested rollback, blob/message + mailbox-store backup coverage and restore drills, full DR runbook with RPO/RTO
@@ -349,6 +343,8 @@ _None._
 - [x] [RF-F002] Per-IP login rate limiting
 - [x] [RF-F003] Session lifecycle (JWT sessions, revocation, device list)
 - [x] [RF-F004] Two-factor authentication (TOTP)
+- [x] [RF-F005] 2FA recovery codes — consume once + TOTP-gated regeneration + admin-reset-with-audit pinned end-to-end; admin Disable-2FA now deletes all recovery codes; Login 2FA field accepts recovery codes (fixed the 6-char digit mask) (2026-12-23)
+- [x] [RF-F014] Passkeys / WebAuthn — enrollment + login ceremonies pinned; ordered audit trail complete (`passkey_registration_started`/`passkey_renamed` wired); credential public key AES-256-GCM encrypted at rest (2026-12-23)
 - [x] [RF-F006] two_factor_required policy enforcement (GAP-12) — marker + forced-enrollment redirect; admins not exempt (2026-11-07)
 - [x] [RF-F007] Workspace RBAC (owner/admin/editor/viewer)
 - [x] [RF-F008] Workspaces / tenants (CRUD, system workspace, personal provisioning, default workspace)
@@ -364,6 +360,8 @@ _None._
 - [x] [RF-F020] Admin user administration
 - [x] [RF-F021] Domain CRUD (workspace + admin)
 - [x] [RF-F022] Domain ownership + DNS verification (TXT token, SPF/DKIM/DMARC checks)
+- [x] [RF-F026] Domain deliverability health / diagnostics — rates now consume true provider-event signals (event-sourced bounce/complaint/delivered + delivered_rate), persisted DNS drift verdict surfaced (`dns_recheck`), advisory invariant pinned (2026-12-23)
+- [x] [RF-F040] Per-domain inbound routing rules — routing engine + forwarding + rules frontend (OB-2, `b756f63`) plus the `/inbound-routes` rules-CRUD REST handler registration (KNOWN_DRIFT pass): workspace-scoped CRUD, verified-domain gate, duplicate-pattern refusal, Domains entry point, trail stamping (2026-12-23)
 - [x] [RF-F024] Managed DKIM signing on the send path
 - [x] [RF-F025] DKIM key lifecycle: generate / rotate / verify-dns / retire / delete
 - [x] [RF-F030] SMTP relay listener (:2526)
@@ -388,6 +386,8 @@ _None._
 - [x] [RF-F050] Queue administration (admin API, dashboard Jobs view, dead-letter gauge)
 - [x] [RF-F051] Bounce handling — 14-class failure classifier + SMTP-path hard-bounce chain
 - [x] [RF-F052] Provider events ingestion (SES/SNS, SendGrid, Postmark, Mailgun)
+- [x] [RF-F053] Legacy bounce webhook (/webhooks/bounce) GAP-02 residual — same side-effect chain as `POST /bounces` (suppression upsert + bounce rows + complaint semantics), real-world SES/SendGrid/Postmark/Mailgun fixture parity incl. refusal cases, `incoming_webhook_events` retention pinned (2026-12-23)
+- [x] [RF-F104] Campaign duplication (2026-11-07) + `POST /campaigns/{id}/retry-failed`: failed-row-only re-dispatch through the batch machinery (dedup-safe, optional `since`), editor-gated + audited + CampaignDetail action (2026-12-23)
 - [x] [RF-F054] Suppression list (scoped CRUD, send-time filtering, auto-suppress chain)
 - [x] [RF-F055] Webhook delivery history and operator replay
 - [x] [RF-F056] Webhook test-fire endpoint (GAP-18 residual): `POST /webhooks/{id}/test` fires a representative sample of a subscribed event through the real signing + SSRF-guarded delivery path (sender filters honored, one attempt, no retries), records the synthetic `test.fire` delivery + attempt in the delivery history, audited; "Send test" row action in the webhooks view (2026-12-23)
