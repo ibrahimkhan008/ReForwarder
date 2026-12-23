@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { domainsApi } from '../../api/domains'
 import type { Domain, DnsRecord, Pageable, SigningKey, DomainHealthReport, DomainDmarcResponse, DomainSentReportsResponse, ArfReportRow, DomainReputationReport, IPPoolView, DnsStatusView, DnsPublishResult } from '../../api/types'
 import { useNotificationStore } from '../../stores/notification'
@@ -14,6 +15,13 @@ import Pagination from '@/components/Pagination.vue'
 const notify = useNotificationStore()
 const wsStore = useWorkspaceStore()
 const { confirm } = useConfirm()
+const router = useRouter()
+
+// RF-F040: the per-domain routing rules live in the Inbound Routes view
+// (grouped per domain); the Domains table links straight to a domain's rules.
+function viewRoutingRules(domain: Domain) {
+  router.push({ path: '/inbound-routes', query: { domain: String(domain.id) } })
+}
 
 const domains = ref<Domain[]>([])
 const loading = ref(true)
@@ -825,6 +833,9 @@ const { watchClickStart, confirmClickEnd } = useModalSafeClose(() => {
                     <div class="flex gap-2">
                       <button v-if="wsStore.canEdit" class="btn btn-secondary btn-sm"
                         @click="verifyDomain(domain)">Verify</button>
+                      <button class="btn btn-secondary btn-sm" @click="viewRoutingRules(domain)">
+                        Routing Rules
+                      </button>
                       <button class="btn btn-secondary btn-sm" @click="viewDnsRecords(domain)">
                         {{ expandedDomainId === domain.id ? 'Hide DNS' : 'View DNS Records' }}
                       </button>

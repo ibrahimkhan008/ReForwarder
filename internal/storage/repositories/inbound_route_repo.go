@@ -78,6 +78,48 @@ func (r *InboundRouteRepository) Delete(scope ResourceScope, id uint) error {
 	return ApplyScope(r.db, scope).Delete(&models.InboundRoute{}, id).Error
 }
 
+// ListByDomainInScope returns the workspace's routes of one domain with a
+// total count, ordered by priority (lower first), then id. The management
+// surface's per-domain listing: scoping stays on (unlike the engine-facing
+// ListByDomain, whose caller has already proven the domain row), so a foreign
+// domain's routes never leak through a guessed ID.
+func (r *InboundRouteRepository) ListByDomainInScope(scope ResourceScope, domainID uint, limit, offset int) ([]models.InboundRoute, int64, error) {
+	var items []models.InboundRoute
+	var total int64
+
+	if err := ApplyScope(r.db.Model(&models.InboundRoute{}), scope).
+		Where("domain_id = ?", domainID).
+		Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := ApplyScope(r.db, scope).
+		Where("domain_id = ?", domainID).
+		Order("priority ASC, id ASC").
+		Limit(limit).Offset(offset).
+		Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+// CountByDomainPattern reports how many routes of one domain already claim
+// pattern within the caller's workspace scope, excluding excludeID (0 =
+// exclude nothing). The duplicate-pattern refusal keeps the first-match-wins
+// table honest: a second rule with an already-claimed pattern could never
+// match, so the surface refuses it instead of storing dead configuration.
+func (r *InboundRouteRepository) CountByDomainPattern(scope ResourceScope, domainID uint, pattern string, excludeID uint) (int64, error) {
+	var n int64
+	q := ApplyScope(r.db.Model(&models.InboundRoute{}), scope).
+		Where("domain_id = ? AND pattern = ?", domainID, pattern)
+	if excludeID > 0 {
+		q = q.Where("id <> ?", excludeID)
+	}
+	if err := q.Count(&n).Error; err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
 // ListByDomain returns every route of a domain ordered by priority (lower
 // first), then id. Engine-facing: the caller owns the domain row and has
 // already established it is tenant-verified.

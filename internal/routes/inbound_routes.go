@@ -130,3 +130,70 @@ func (r *Router) inboundWorkspaceRoutes() []okapi.RouteDefinition {
 		},
 	}
 }
+
+// inboundRouteRulesRoutes returns the per-domain routing-rules CRUD surface
+// (RF-F040, OB-2, ADR-002 decision 1): the workspace-scoped management of the
+// inbound_routes rows the routing engine evaluates. Create/update/delete are
+// workspace-edit gated inside the handler (requireEdit) on top of the auth
+// middleware; reads are available to every workspace member.
+func (r *Router) inboundRouteRulesRoutes() []okapi.RouteDefinition {
+	rulesGroup := r.v1.Group("/workspaces/current", r.mw.auth, r.mw.workspaceQuery).WithTagInfo(okapi.GroupTag{
+		Name:        tagInbound,
+		Description: "Per-domain inbound routing rules (alias/catch-all/forward targets): manage the recipient patterns and actions the routing engine executes. Create/update/delete require workspace edit rights.",
+	})
+	rulesGroup.WithBearerAuth()
+
+	return []okapi.RouteDefinition{
+		{
+			Method:   http.MethodGet,
+			Path:     "/inbound-routes",
+			Handler:  okapi.H(r.h.inboundRoutes.List),
+			Group:    rulesGroup,
+			Summary:  "List inbound routing rules",
+			Request:  &handlers.InboundRouteListRequest{},
+			Response: &dto.PageableResponse[models.InboundRoute]{},
+		},
+		{
+			Method:   http.MethodPost,
+			Path:     "/inbound-routes",
+			Handler:  okapi.H(r.h.inboundRoutes.Create),
+			Group:    rulesGroup,
+			Summary:  "Create an inbound routing rule",
+			Request:  &handlers.CreateInboundRouteRequest{},
+			Response: &dto.Response[models.InboundRoute]{},
+			Options: []okapi.RouteOption{
+				okapi.DocResponse(403, &dto.ErrorResponseBody{}),
+				okapi.DocResponse(422, &dto.ErrorResponseBody{}),
+			},
+		},
+		{
+			Method:   http.MethodPut,
+			Path:     "/inbound-routes/{id:int}",
+			Handler:  okapi.H(r.h.inboundRoutes.Update),
+			Group:    rulesGroup,
+			Summary:  "Update an inbound routing rule",
+			Request:  &handlers.UpdateInboundRouteRequest{},
+			Response: &dto.Response[models.InboundRoute]{},
+			Options: []okapi.RouteOption{
+				okapi.DocPathParam("id", "integer", "Routing rule ID"),
+				okapi.DocResponse(403, &dto.ErrorResponseBody{}),
+				okapi.DocResponse(404, &dto.ErrorResponseBody{}),
+				okapi.DocResponse(422, &dto.ErrorResponseBody{}),
+			},
+		},
+		{
+			Method:   http.MethodDelete,
+			Path:     "/inbound-routes/{id:int}",
+			Handler:  okapi.H(r.h.inboundRoutes.Delete),
+			Group:    rulesGroup,
+			Summary:  "Delete an inbound routing rule",
+			Request:  &handlers.InboundRouteActionRequest{},
+			Response: &dto.Response[models.InboundRoute]{},
+			Options: []okapi.RouteOption{
+				okapi.DocPathParam("id", "integer", "Routing rule ID"),
+				okapi.DocResponse(403, &dto.ErrorResponseBody{}),
+				okapi.DocResponse(404, &dto.ErrorResponseBody{}),
+			},
+		},
+	}
+}

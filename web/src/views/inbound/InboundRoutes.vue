@@ -19,7 +19,8 @@
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { domainsApi } from '../../api/domains'
 import { inboundRoutesApi, inboundForwardTargetsApi } from '../../api/inboundRoutes'
 import type {
@@ -45,11 +46,25 @@ import Pagination from '../../components/Pagination.vue'
 const notify = useNotificationStore()
 const wsStore = useWorkspaceStore()
 const { confirm } = useConfirm()
+const route = useRoute()
 
 // ---- Domains (the per-domain grouping of the rules table) -------------------
 
 const domains = ref<Domain[]>([])
 const loading = ref(true)
+
+// Deep-link support: /inbound-routes?domain=<id> (the Domains table's
+// "Routing Rules" action) lands pre-expanded on that domain's rules.
+const requestedDomainId = ref<number | null>(
+  route.query.domain ? Number(route.query.domain) || null : null,
+)
+watch(domains, (list) => {
+  if (requestedDomainId.value === null) return
+  const requested = list.find((d) => d.id === requestedDomainId.value)
+  if (!requested) return
+  requestedDomainId.value = null
+  void toggleRules(requested)
+})
 
 const { pageable, goToPage } = usePagination(async (page) => {
   loading.value = true
