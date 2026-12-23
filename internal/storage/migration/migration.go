@@ -112,6 +112,10 @@ func Run(db *gorm.DB) error {
 		&models.SubscriberList{},
 		&models.SubscriberListMember{},
 		&models.SubscriberListUnsubscribe{},
+		// RF-F076 (GAP-29): subscriber tag taxonomy — new tables only, so
+		// AutoMigrate covers them and no upgrade step or backfill is needed.
+		&models.Tag{},
+		&models.SubscriberTag{},
 		&models.Segment{},
 		&models.Campaign{},
 		&models.CampaignMessage{},

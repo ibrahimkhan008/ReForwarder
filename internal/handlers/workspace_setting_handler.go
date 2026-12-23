@@ -20,6 +20,10 @@
 package handlers
 
 import (
+	"errors"
+
+	"github.com/goposta/posta/internal/models"
+	"github.com/goposta/posta/internal/services/tracking"
 	"github.com/goposta/posta/internal/storage/repositories"
 	"github.com/jkaninda/okapi"
 )
@@ -41,6 +45,16 @@ type UpdateWorkspaceSettingsRequest struct {
 		APIKeyExpiryDays      *int    `json:"api_key_expiry_days"`
 		BounceAutoSuppress    *bool   `json:"bounce_auto_suppress"`
 		RequireVerifiedDomain *bool   `json:"require_verified_domain"`
+		// RF-F029 custom tracking domain: the hostname that replaces the
+		// instance domain in this workspace's /t/* URLs once verified. Setting
+		// (or changing) it stores the hostname as unverified and mints the
+		// TXT token to publish; an empty string clears it.
+		TrackingDomain *string `json:"tracking_domain" example:"track.brand.example" doc:"Custom tracking hostname; verified via a posta-tracking= TXT record before it is used"`
+		// VerifyTrackingDomain asks the server to check the tracking domain's
+		// TXT record now (the settings UI "Verify" action). A failed check
+		// leaves the domain unverified — the response's
+		// tracking_domain_verified says which way it went.
+		VerifyTrackingDomain *bool `json:"verify_tracking_domain" doc:"Re-check the tracking domain's posta-tracking= TXT record immediately"`
 	} `json:"body"`
 }
 
@@ -66,6 +80,22 @@ func (h *WorkspaceSettingHandler) UpdateSettings(c *okapi.Context, req *UpdateWo
 		return c.AbortInternalServerError("failed to load settings", err)
 	}
 
+	if err := applyWorkspaceSettingsUpdate(settings, req); err != nil {
+		return c.AbortBadRequest(err.Error())
+	}
+
+	if err := h.repo.CreateOrUpdate(settings); err != nil {
+		return c.AbortInternalServerError("failed to update settings", err)
+	}
+
+	return ok(c, settings)
+}
+
+// applyWorkspaceSettingsUpdate mutates the settings row per the request body.
+// Extracted from UpdateSettings so the field-mapping rules (including the
+// RF-F029 tracking-domain state machine, which lives in the tracking service)
+// are unit-testable without a database. The caller persists the row.
+func applyWorkspaceSettingsUpdate(settings *models.WorkspaceSetting, req *UpdateWorkspaceSettingsRequest) error {
 	if req.Body.Timezone != nil {
 		settings.Timezone = *req.Body.Timezone
 	}
@@ -87,10 +117,19 @@ func (h *WorkspaceSettingHandler) UpdateSettings(c *okapi.Context, req *UpdateWo
 	if req.Body.RequireVerifiedDomain != nil {
 		settings.RequireVerifiedDomain = *req.Body.RequireVerifiedDomain
 	}
-
-	if err := h.repo.CreateOrUpdate(settings); err != nil {
-		return c.AbortInternalServerError("failed to update settings", err)
+	if req.Body.TrackingDomain != nil {
+		if err := tracking.ApplyTrackingDomainSetting(settings, *req.Body.TrackingDomain); err != nil {
+			return err
+		}
 	}
-
-	return ok(c, settings)
+	if req.Body.VerifyTrackingDomain != nil && *req.Body.VerifyTrackingDomain {
+		if settings.TrackingDomain == "" {
+			return errors.New("no tracking domain configured")
+		}
+		// A failed check intentionally leaves the row unverified: the response
+		// still carries the settings, and tracking_domain_verified tells the
+		// UI whether the record was found.
+		tracking.VerifyTrackingDomainSetting(settings)
+	}
+	return nil
 }

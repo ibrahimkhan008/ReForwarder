@@ -29,6 +29,11 @@ const createdWebhook = ref<Webhook | null>(null)
 const showSecretModal = ref(false)
 const copied = ref(false)
 
+// Per-row in-flight marker for the test fire (same pattern as the emails
+// list's retryingId): the button shows Sending... and stays disabled until
+// the outcome lands.
+const testingId = ref<number | null>(null)
+
 const availableEvents = ['email.sent', 'email.failed', 'email.inbound', 'email.unsubscribed', 'email.complained', 'message.received', 'message.spam', 'message.replied', 'message.reply_received', 'campaign.started', 'campaign.completed']
 
 const { pageable, goToPage } = usePagination(async (page) => {
@@ -118,6 +123,41 @@ async function deleteWebhook(webhook: Webhook) {
   }
 }
 
+// Send one synthetic sample event through the real signing and SSRF-guarded
+// delivery path (GAP-18). The sample is the endpoint's first subscribed
+// event; the attempt is recorded in the delivery history as a test.fire
+// event, so integration debugging leaves the same trail as real traffic.
+async function sendTestEvent(webhook: Webhook) {
+  const event = webhook.events?.[0]
+  if (!event) {
+    notify.error('This webhook has no subscribed events to sample')
+    return
+  }
+  const confirmed = await confirm({
+    title: 'Send Test Event',
+    message: `Send a synthetic "${event}" sample to "${webhook.url}"? It goes through the real delivery path and appears in the delivery history as a test.fire event.`,
+    confirmText: 'Send Test',
+  })
+  if (!confirmed) return
+  testingId.value = webhook.id
+  try {
+    const res = await webhooksApi.testFire(webhook.id, { event })
+    const result = res.data.data
+    if (result.filtered) {
+      notify.info('Test event was excluded by this webhook\'s sender filters — nothing was sent')
+    } else if (result.status === 'success') {
+      notify.success(`Test event delivered (HTTP ${result.http_status_code})`)
+    } else {
+      notify.error(`Test event failed: ${result.error_message || `HTTP ${result.http_status_code}`}`)
+    }
+  } catch (err: any) {
+    const msg = err.response?.data?.error?.message || 'Failed to send test event'
+    notify.error(msg)
+  } finally {
+    testingId.value = null
+  }
+}
+
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('en-US', {
     year: 'numeric',
@@ -177,7 +217,17 @@ const { watchClickStart, confirmClickEnd } = useModalSafeClose(() => {
                 </td>
                 <td>{{ formatDate(webhook.created_at) }}</td>
                 <td>
-                  <button v-if="wsStore.canEdit" class="btn btn-danger btn-sm" @click="deleteWebhook(webhook)">Delete</button>
+                  <div class="flex gap-2">
+                    <button
+                      v-if="wsStore.canEdit"
+                      class="btn btn-secondary btn-sm"
+                      :disabled="testingId === webhook.id"
+                      @click="sendTestEvent(webhook)"
+                    >
+                      {{ testingId === webhook.id ? 'Sending...' : 'Send test' }}
+                    </button>
+                    <button v-if="wsStore.canEdit" class="btn btn-danger btn-sm" @click="deleteWebhook(webhook)">Delete</button>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -264,7 +314,10 @@ const { watchClickStart, confirmClickEnd } = useModalSafeClose(() => {
           <div class="code-block">{{ createdWebhook?.secret }}</div>
           <p class="text-sm" style="margin-top: 12px; color: var(--text-muted);">
             Use this secret to verify webhook signatures. Each delivery includes an
-            <code>X-Posta-Signature</code> header with an HMAC-SHA256 signature of the payload.
+            <code>X-Posta-Signature</code> header (HMAC-SHA256 of
+            <code>&lt;timestamp&gt;.&lt;payload&gt;</code>) and an
+            <code>X-Posta-Timestamp</code> header with the unix-seconds signing time —
+            reject deliveries older than 5 minutes.
           </p>
           <button class="btn btn-secondary btn-sm mt-4" @click="copySecret">
             {{ copied ? 'Copied!' : 'Copy Secret' }}

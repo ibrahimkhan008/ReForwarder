@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -101,8 +102,13 @@ func (d *Dispatcher) consultOne(ctx context.Context, wh models.Webhook, body []b
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Posta-Webhook/1.0")
 	if wh.Secret != "" {
-		// Same signature scheme as the delivery path (signPayload, X-Posta-Signature).
-		req.Header.Set("X-Posta-Signature", "sha256="+signPayload(wh.Secret, body))
+		// Same timestamped signature scheme as the delivery path (GAP-14):
+		// SignDelivery over "<timestamp>.<body>", timestamp in its own header,
+		// so a receiver verifies consult POSTs with the same recipe as
+		// deliveries.
+		ts := time.Now().Unix()
+		req.Header.Set(TimestampHeader, strconv.FormatInt(ts, 10))
+		req.Header.Set(SignatureHeader, signatureScheme+SignDelivery(wh.Secret, ts, body))
 	}
 
 	resp, err := d.client.Do(req)

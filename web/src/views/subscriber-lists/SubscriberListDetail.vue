@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { subscriberListsApi } from '../../api/subscriberLists'
 import type { SegmentPreviewSubscriber } from '../../api/subscriberLists'
+import { exportsApi } from '../../api/exports'
 import { subscribersApi } from '../../api/subscribers'
 import type { SubscriberListItem, Subscriber, FilterRule, Pageable } from '../../api/types'
 import { useNotificationStore } from '../../stores/notification'
@@ -173,6 +174,12 @@ async function previewSegment() {
   }
 }
 
+// CSV export (GAP-27): stream this list's member rows. Only meaningful for
+// static lists — a dynamic list has no membership rows to export.
+function exportCsv() {
+  window.open(exportsApi.getSubscriberListExportUrl(listId), '_blank')
+}
+
 function statusBadgeClass(status: string): string {
   switch (status) {
     case 'subscribed': return 'badge badge-success'
@@ -209,7 +216,11 @@ onMounted(async () => {
         <h1>{{ list?.name || 'List Detail' }}</h1>
         <p v-if="list?.description" class="page-description">{{ list.description }}</p>
       </div>
-      <button v-if="!isDynamic && wsStore.canEdit" class="btn btn-primary" @click="openAddMember">Add Member</button>
+      <div style="display: flex; gap: 8px">
+        <!-- A workspace-scoped read, like the audit export: not editor-gated. -->
+        <button v-if="!isDynamic" class="btn btn-secondary" @click="exportCsv">Export CSV</button>
+        <button v-if="!isDynamic && wsStore.canEdit" class="btn btn-primary" @click="openAddMember">Add Member</button>
+      </div>
     </div>
 
     <!-- Edit Details -->

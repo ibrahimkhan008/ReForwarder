@@ -94,6 +94,9 @@ const routes = [
       { path: 'contacts', name: 'contacts', component: () => import('../views/contacts/Contacts.vue'), meta: { title: 'Contacts' } },
       { path: 'contacts/:id', name: 'contact-detail', component: () => import('../views/contacts/ContactDetail.vue'), meta: { title: 'Contact' } },
       { path: 'subscribers', name: 'subscribers', component: () => import('../views/subscribers/Subscribers.vue'), meta: { title: 'Subscribers' } },
+      // RF-F076: tag management + the tag-filtered subscriber listing. Static
+      // segment, so it ranks above subscribers/:id regardless of order.
+      { path: 'subscribers/tags', name: 'subscriber-tags', component: () => import('../views/subscribers/SubscriberTags.vue'), meta: { title: 'Subscriber Tags' } },
       { path: 'subscribers/:id', name: 'subscriber-detail', component: () => import('../views/subscribers/SubscriberDetail.vue'), meta: { title: 'Subscriber' } },
       { path: 'subscriber-lists', name: 'subscriber-lists-page', component: () => import('../views/subscriber-lists/SubscriberLists.vue'), meta: { title: 'Subscriber Lists' } },
       { path: 'subscriber-lists/:id', name: 'subscriber-list-detail', component: () => import('../views/subscriber-lists/SubscriberListDetail.vue'), meta: { title: 'Subscriber List' } },

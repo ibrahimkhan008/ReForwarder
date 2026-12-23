@@ -33,6 +33,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -505,19 +506,142 @@ func (d *Dispatcher) failDelivery(userID uint, wh models.Webhook, event string, 
 	}
 }
 
+const (
+	// SignatureHeader carries the outbound HMAC-SHA256 signature, formatted
+	// as "sha256=<hex>". The header name and value format are unchanged by
+	// GAP-14 — only the signed material grew a timestamp prefix.
+	SignatureHeader = "X-Posta-Signature"
+	// TimestampHeader carries the unix-seconds signing timestamp (GAP-14).
+	// It is sent whenever the signature is, and its value is part of the
+	// signed material, so a captured signature cannot be replayed with a
+	// fresh timestamp.
+	TimestampHeader = "X-Posta-Timestamp"
+	// signatureScheme prefixes the hex digest in SignatureHeader.
+	signatureScheme = "sha256="
+	// SignatureTolerance is the advised receiver-side max-age (GAP-14): a
+	// delivery whose signed timestamp is older than this — measured against
+	// the receiver's clock, allowing modest clock skew — should be rejected
+	// as a replay. The dispatcher stamps its own send time, so a delivery is
+	// always fresh when it leaves this server; the tolerance exists for the
+	// receiver's check, not for queueing delay.
+	SignatureTolerance = 5 * time.Minute
+)
+
+// SignedMaterial returns the exact bytes an outbound webhook POST signs
+// (GAP-14): the unix-seconds signing timestamp, a single literal dot, then
+// the raw request body — "<timestamp>.<rawBody>". Receivers reconstruct the
+// same material from the TimestampHeader value and the body they received and
+// compare HMACs (see VerifySignature).
+func SignedMaterial(timestamp int64, body []byte) []byte {
+	buf := make([]byte, 0, 20+1+len(body))
+	buf = strconv.AppendInt(buf, timestamp, 10)
+	buf = append(buf, '.')
+	return append(buf, body...)
+}
+
+// SignDelivery HMACs SignedMaterial with the endpoint's secret and returns
+// the hex digest sent in SignatureHeader. This is the timestamped scheme for
+// deliveries to subscriber endpoints — every POST that reaches a
+// user-configured webhook URL (live dispatch, batch flush, replay, filter
+// consult, test-fire) signs through here, so one verification recipe covers
+// all of them.
+func SignDelivery(secret string, timestamp int64, body []byte) string {
+	return signPayload(secret, SignedMaterial(timestamp, body))
+}
+
+// SignatureVerdict is the outcome of VerifySignature.
+type SignatureVerdict int
+
+const (
+	// SignatureValid: the signature matches and the timestamp is within the
+	// requested tolerance.
+	SignatureValid SignatureVerdict = iota
+	// SignatureExpired: the signature matches, but the signed timestamp is
+	// older than the tolerance — the classic captured-payload replay.
+	SignatureExpired
+	// SignatureBad: the signature does not match the material (wrong secret,
+	// tampered body, tampered timestamp, or a malformed value). A tampered
+	// body is reported here because the body is inside the signed material.
+	SignatureBad
+)
+
+// VerifySignature is the receiver-side check for a signed webhook POST
+// (GAP-14). It is a pure function: reconstruct HMAC-SHA256(secret,
+// "<timestamp>.<body>"), compare it against the SignatureHeader value in
+// constant time, then judge the age of the timestamp against maxAge.
+//
+// Verification recipe for receivers:
+//   - Read X-Posta-Timestamp (unix seconds) and X-Posta-Signature
+//     ("sha256=<hex>") from the request headers.
+//   - Compute HMAC-SHA256 over "<timestamp>." + rawRequestBody with the
+//     per-endpoint secret, hex-encode, and compare against the signature
+//     value after stripping the "sha256=" prefix.
+//   - Reject as a replay when time.Now().Unix() - timestamp is greater than
+//     the tolerance (5 minutes, SignatureTolerance). Allow small negative
+//     differences (clock skew in the other direction) through the signature
+//     check; they are still authenticated.
+//
+// Backward compatibility: the header names and the "sha256=<hex>" value
+// format are unchanged from the pre-timestamp scheme, but the signed
+// material grew the "<timestamp>." prefix — receivers that HMAC the bare
+// body must add the prefix when the timestamp header is present. During a
+// grace window after deploying the new recipe, a receiver may accept a
+// missing timestamp header by verifying the legacy bare-body digest, so old
+// senders keep working while senders upgrade.
+func VerifySignature(secret string, timestamp int64, body []byte, signature string, maxAge time.Duration) SignatureVerdict {
+	if timestamp <= 0 {
+		return SignatureBad
+	}
+	want, err := hex.DecodeString(SignDelivery(secret, timestamp, body))
+	if err != nil {
+		return SignatureBad
+	}
+	got, ok := decodeSignature(signature)
+	if !ok {
+		return SignatureBad
+	}
+	if !hmac.Equal(got, want) {
+		return SignatureBad
+	}
+	if age := time.Since(time.Unix(timestamp, 0)); age > maxAge {
+		return SignatureExpired
+	}
+	return SignatureValid
+}
+
+// decodeSignature parses a SignatureHeader value: an optional "sha256="
+// scheme prefix followed by the hex digest.
+func decodeSignature(value string) ([]byte, bool) {
+	value = strings.TrimSpace(value)
+	value = strings.TrimPrefix(value, signatureScheme)
+	if value == "" {
+		return nil, false
+	}
+	digest, err := hex.DecodeString(value)
+	if err != nil {
+		return nil, false
+	}
+	return digest, true
+}
+
 // signPayload computes an HMAC-SHA256 signature of body using the given secret.
+// It is the raw HMAC primitive; which material goes in is decided by the
+// caller — endpoint deliveries sign the timestamped material (SignDelivery),
+// while the platform-internal observability streams (error-monitoring hook,
+// metric alerts) still sign the bare body through SignBody.
 func signPayload(secret string, body []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// SignBody is the exported form of the dispatcher's payload signature
-// (OB-6 observability, GAP-51/SF-96): the error-monitoring hook and the
-// metric-alert engine sign their POSTs with the same HMAC-SHA256 scheme and
-// the same X-Posta-Signature header so receivers verify every Posta webhook
-// stream with one verification path. This adds no new scheme — it re-uses
-// signPayload verbatim.
+// SignBody is the exported bare-body form of the dispatcher's HMAC-SHA256
+// signature (OB-6 observability, GAP-51/SF-96): the error-monitoring hook and
+// the metric-alert engine sign their POSTs with the same X-Posta-Signature
+// header. Since GAP-14 the subscriber-endpoint delivery path signs the
+// timestamped material (SignDelivery + X-Posta-Timestamp) instead; SignBody
+// is kept unchanged for those internal platform-event streams until they
+// adopt the timestamp header as well.
 func SignBody(secret string, body []byte) string {
 	return signPayload(secret, body)
 }
@@ -531,6 +655,12 @@ func SignBody(secret string, body []byte) string {
 // the destination on every proxied connection (proxydial.go). In direct mode
 // the guarded transport re-checks the destination at dial time on every
 // connection.
+//
+// GAP-14: when a secret is configured, the request carries both the signature
+// header and the unix-seconds timestamp header, and the signature covers
+// "<timestamp>.<rawBody>" (see SignedMaterial) — a captured signature can no
+// longer be replayed with a fresh timestamp, and receivers reject timestamps
+// older than SignatureTolerance.
 func (d *Dispatcher) post(rawURL string, secret string, body []byte) (int, string, error) {
 	if err := d.urlPolicy(rawURL); err != nil {
 		return 0, "", err
@@ -550,7 +680,9 @@ func (d *Dispatcher) post(rawURL string, secret string, body []byte) (int, strin
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Posta-Webhook/1.0")
 	if secret != "" {
-		req.Header.Set("X-Posta-Signature", "sha256="+signPayload(secret, body))
+		ts := time.Now().Unix()
+		req.Header.Set(TimestampHeader, strconv.FormatInt(ts, 10))
+		req.Header.Set(SignatureHeader, signatureScheme+SignDelivery(secret, ts, body))
 	}
 
 	resp, err := d.client.Do(req)

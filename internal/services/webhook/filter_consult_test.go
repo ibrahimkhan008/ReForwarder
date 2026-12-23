@@ -27,6 +27,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -156,6 +157,7 @@ func TestConsultFilterReturnsSignedReply(t *testing.T) {
 	var (
 		mu       sync.Mutex
 		gotSig   string
+		gotTS    string
 		gotUA    string
 		gotBody  []byte
 		requests int
@@ -163,7 +165,8 @@ func TestConsultFilterReturnsSignedReply(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
-		gotSig = r.Header.Get("X-Posta-Signature")
+		gotSig = r.Header.Get(SignatureHeader)
+		gotTS = r.Header.Get(TimestampHeader)
 		gotUA = r.Header.Get("User-Agent")
 		gotBody = body
 		requests++
@@ -189,8 +192,14 @@ func TestConsultFilterReturnsSignedReply(t *testing.T) {
 	if requests != 1 {
 		t.Fatalf("requests = %d, want 1", requests)
 	}
-	if gotSig != "sha256="+signPayload("shared-secret", []byte(`{"inbound_id":"abc"}`)) {
-		t.Fatalf("signature header = %q, want the HMAC of the body", gotSig)
+	// GAP-14: the consult reply signs "<timestamp>.<body>" like every other
+	// POST to a user-configured webhook URL.
+	ts, perr := strconv.ParseInt(gotTS, 10, 64)
+	if perr != nil {
+		t.Fatalf("bad %s %q: %v", TimestampHeader, gotTS, perr)
+	}
+	if v := VerifySignature("shared-secret", ts, []byte(`{"inbound_id":"abc"}`), gotSig, SignatureTolerance); v != SignatureValid {
+		t.Fatalf("signature verdict = %v, want valid (HMAC of the timestamped body)", v)
 	}
 	if !strings.Contains(gotUA, "Posta-Webhook") {
 		t.Fatalf("user agent = %q", gotUA)

@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { subscribersApi } from '../../api/subscribers'
 import { subscriberListsApi } from '../../api/subscriberLists'
+import { exportsApi } from '../../api/exports'
 import type { BulkImportResult, Subscriber, SubscriberStatus, SubscriberListItem } from '../../api/types'
 import Pagination from '../../components/Pagination.vue'
 import { usePagination } from '../../composables/usePagination'
@@ -67,6 +68,17 @@ function onSearchInput() {
 
 function onStatusChange() {
   goToPage(0)
+}
+
+// CSV export (GAP-27): open the export endpoint with the same search and
+// status filters the list is showing — the session cookie travels with the
+// navigation and the server streams the file (the audit log export's way).
+function exportCsv() {
+  const url = exportsApi.getSubscribersExportUrl({
+    search: search.value || undefined,
+    status: statusFilter.value || undefined,
+  })
+  window.open(url, '_blank')
 }
 
 function openCreate() {
@@ -251,7 +263,10 @@ const { watchClickStart: watchCsvStart, confirmClickEnd: confirmCsvEnd } = useMo
           <option value="bounced">Bounced</option>
           <option value="complained">Complained</option>
         </select>
-        <div v-if="wsStore.canEdit" class="flex gap-2" style="margin-left: auto">
+        <!-- Export (GAP-27) is a workspace-scoped read like the audit log's
+             export: every workspace member may take the CSV, editors or not. -->
+        <button class="btn btn-secondary" style="margin-left: auto" @click="exportCsv">Export CSV</button>
+        <div v-if="wsStore.canEdit" class="flex gap-2">
           <button class="btn btn-secondary" @click="openImportJson">Import JSON</button>
           <button class="btn btn-secondary" :disabled="importingCsv" @click="openImportCsv">
             {{ importingCsv ? 'Importing...' : 'Import CSV' }}

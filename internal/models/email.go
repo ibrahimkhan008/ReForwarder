@@ -76,12 +76,22 @@ func IsSystemNotification(provenance string) bool {
 }
 
 type Email struct {
-	ID              uint           `json:"id" gorm:"primaryKey"`
-	UUID            string         `json:"uuid" gorm:"type:uuid;default:gen_random_uuid();uniqueIndex;not null"`
-	ExternalID      string         `json:"external_id,omitempty" gorm:"size:120;index"`
-	UserID          uint           `json:"user_id" gorm:"index;not null"`
-	WorkspaceID     *uint          `json:"workspace_id,omitempty" gorm:"index"`
-	APIKeyID        *uint          `json:"api_key_id" gorm:"index"`
+	ID          uint   `json:"id" gorm:"primaryKey"`
+	UUID        string `json:"uuid" gorm:"type:uuid;default:gen_random_uuid();uniqueIndex;not null"`
+	ExternalID  string `json:"external_id,omitempty" gorm:"size:120;index"`
+	UserID      uint   `json:"user_id" gorm:"index;not null"`
+	WorkspaceID *uint  `json:"workspace_id,omitempty" gorm:"index;index:idx_emails_workspace_idempotency"`
+	APIKeyID    *uint  `json:"api_key_id" gorm:"index"`
+	// IdempotencyKey is the caller-supplied dedup key (GAP-05, INF-031,
+	// additive nullable column): a repeated send carrying the same key in the
+	// same workspace replays the first email instead of creating a duplicate.
+	// The per-workspace unique index (idx_emails_workspace_idempotency, also
+	// created by the 2026-12-23 emails-idempotency upgrade step) makes two
+	// concurrent same-key sends unable to both insert; Postgres unique indexes
+	// treat NULLs as distinct, so keyless rows — and rows without a workspace —
+	// never conflict. Set only from the API's Idempotency-Key header by the
+	// send handler; nil = not requested, the pre-GAP-05 behavior.
+	IdempotencyKey  *string        `json:"idempotency_key,omitempty" gorm:"size:255;index:idx_emails_workspace_idempotency,unique"`
 	Sender          string         `json:"sender" gorm:"not null"`
 	Recipients      pq.StringArray `json:"recipients" gorm:"type:text[];not null"`
 	Subject         string         `json:"subject" gorm:"not null"`

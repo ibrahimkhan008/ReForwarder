@@ -29,6 +29,7 @@ import (
 	cronpkg "github.com/goposta/posta/internal/cron"
 	"github.com/goposta/posta/internal/cron/jobs"
 	"github.com/goposta/posta/internal/handlers"
+	"github.com/goposta/posta/internal/mcp"
 	"github.com/goposta/posta/internal/metrics"
 	"github.com/goposta/posta/internal/middlewares"
 	"github.com/goposta/posta/internal/models"
@@ -126,6 +127,8 @@ type routerHandlers struct {
 	webhook         *handlers.WebhookHandler
 	webhookDelivery *handlers.WebhookDeliveryHandler
 	webhookReplay   *handlers.WebhookReplayHandler
+	webhookTestFire *handlers.WebhookTestFireHandler
+	mcp             *mcp.Handler
 	dashboard       *handlers.DashboardHandler
 	domain          *handlers.DomainHandler
 	domainSigning   *handlers.DomainSigningHandler
@@ -174,6 +177,9 @@ type routerHandlers struct {
 	oauthAdmin           *handlers.OAuthAdminHandler
 	subscriber           *handlers.SubscriberHandler
 	subscriberList       *handlers.SubscriberListHandler
+	subscriberBulk       *handlers.SubscriberBulkHandler
+	tag                  *handlers.TagHandler
+	csvExport            *handlers.CSVExportHandler
 	segment              *handlers.SegmentHandler
 	automation           *handlers.AutomationHandler
 	campaign             *handlers.CampaignHandler
@@ -388,20 +394,28 @@ func InitRoutes(app *okapi.Okapi, db *gorm.DB, redisClient *redis.Client, cfg *c
 			// A second Service instance also exists for the cron job. They share no
 			// in-memory state — the cached verdict is a single database row — so
 			// constructing one per consumer is equivalent to threading one through.
-			update:            handlers.NewUpdateHandler(updatecheck.NewService(db, config.Version, cfg.UpdateCheck)),
-			user:              userHandler,
-			email:             handlers.NewEmailHandler(emailService, emailRepo, bus, statsCache),
-			apiKey:            handlers.NewAPIKeyHandler(apiKeyService, apiKeyRepo, userSettingRepo, auditLogger),
-			apiKeyUsage:       handlers.NewAPIKeyUsageHandler(apiKeyUsageRepo, apiKeyRepo),
-			template:          handlers.NewTemplateHandler(templateRepo, stylesheetRepo, versionRepo, localizationRepo, languageRepo, emailService),
-			version:           handlers.NewTemplateVersionHandler(templateRepo, versionRepo, stylesheetRepo),
-			localization:      handlers.NewTemplateLocalizationHandler(templateRepo, versionRepo, localizationRepo, stylesheetRepo),
-			language:          handlers.NewLanguageHandler(languageRepo),
-			stylesheet:        handlers.NewStyleSheetHandler(stylesheetRepo),
-			smtp:              handlers.NewSMTPHandler(smtpRepo, domainRepo, auditLogger),
-			webhook:           handlers.NewWebhookHandler(webhookRepo, auditLogger),
-			webhookDelivery:   handlers.NewWebhookDeliveryHandler(webhookDeliveryRepo),
-			webhookReplay:     handlers.NewWebhookReplayHandler(webhookDeliveryRepo, repositories.NewWebhookDeliveryAttemptRepository(db), webhookRepo, dispatcher, auditLogger),
+			update:          handlers.NewUpdateHandler(updatecheck.NewService(db, config.Version, cfg.UpdateCheck)),
+			user:            userHandler,
+			email:           handlers.NewEmailHandler(emailService, emailRepo, bus, statsCache),
+			apiKey:          handlers.NewAPIKeyHandler(apiKeyService, apiKeyRepo, userSettingRepo, auditLogger),
+			apiKeyUsage:     handlers.NewAPIKeyUsageHandler(apiKeyUsageRepo, apiKeyRepo),
+			template:        handlers.NewTemplateHandler(templateRepo, stylesheetRepo, versionRepo, localizationRepo, languageRepo, emailService),
+			version:         handlers.NewTemplateVersionHandler(templateRepo, versionRepo, stylesheetRepo),
+			localization:    handlers.NewTemplateLocalizationHandler(templateRepo, versionRepo, localizationRepo, stylesheetRepo),
+			language:        handlers.NewLanguageHandler(languageRepo),
+			stylesheet:      handlers.NewStyleSheetHandler(stylesheetRepo),
+			smtp:            handlers.NewSMTPHandler(smtpRepo, domainRepo, auditLogger),
+			webhook:         handlers.NewWebhookHandler(webhookRepo, auditLogger),
+			webhookDelivery: handlers.NewWebhookDeliveryHandler(webhookDeliveryRepo),
+			webhookReplay:   handlers.NewWebhookReplayHandler(webhookDeliveryRepo, repositories.NewWebhookDeliveryAttemptRepository(db), webhookRepo, dispatcher, auditLogger),
+			webhookTestFire: handlers.NewWebhookTestFireHandler(webhookRepo, dispatcher, auditLogger),
+			mcp: mcp.NewHandler(mcp.Deps{
+				Emails:        emailRepo,
+				Sender:        emailService,
+				Contacts:      contactRepo,
+				Webhooks:      webhookRepo,
+				ServerVersion: config.Version,
+			}),
 			dashboard:         handlers.NewDashboardHandler(db, statsCache, webhookDeliveryRepo),
 			domain:            handlers.NewDomainHandler(domainRepo),
 			domainSigning:     handlers.NewDomainSigningHandler(repositories.NewDomainSigningKeyRepository(db), domainRepo, auditLogger),
@@ -726,6 +740,12 @@ func InitRoutes(app *okapi.Okapi, db *gorm.DB, redisClient *redis.Client, cfg *c
 	r.h.subscriber = handlers.NewSubscriberHandler(subscriberRepo)
 	r.h.subscriberList = handlers.NewSubscriberListHandler(subscriberListRepo, subscriberRepo)
 	r.h.segment = handlers.NewSegmentHandler(segmentRepo, subscriberRepo)
+	r.h.subscriberBulk = handlers.NewSubscriberBulkHandler(subscriberRepo, subscriberListRepo, segmentRepo, auditLogger)
+	tagRepo := repositories.NewTagRepository(db)
+	r.h.tag = handlers.NewTagHandler(tagRepo, subscriberRepo)
+	r.h.csvExport = handlers.NewCSVExportHandler(subscriberRepo, subscriberListRepo, segmentRepo, emailRepo)
+	r.h.csvExport.SetAuditLogger(auditLogger)
+	r.h.subscriber.SetActivityRepo(repositories.NewSubscriberActivityRepository(db))
 
 	// Automations (workflow builder + executions + custom-event ingest). The
 	// enrollment engine is attached separately — see AttachAutomationTrigger.
@@ -772,6 +792,8 @@ func InitRoutes(app *okapi.Okapi, db *gorm.DB, redisClient *redis.Client, cfg *c
 	if doiFrom != "" {
 		r.h.subscriberList.SetDOIConfirmation(emailService, trackingService, doiFrom)
 		r.h.subscriber.SetListDOIImport(subscriberListRepo, emailService, trackingService, doiFrom)
+		r.h.subscriberBulk.SetDOIConfirmation(emailService, trackingService, doiFrom)
+		r.h.tracking.SetDOIConfirmation(emailService, trackingService, doiFrom)
 	}
 
 	// Open/click tracking for all email: the send path rewrites links through the
@@ -1061,6 +1083,7 @@ func (r *Router) AttachAutomationTrigger(at automation.AutomationTrigger) {
 	r.h.automation.SetAutomationTrigger(at)
 	r.h.subscriber.SetAutomationTrigger(at)
 	r.h.subscriberList.SetAutomationTrigger(at)
+	r.h.subscriberBulk.SetAutomationTrigger(at)
 	r.h.tracking.SetAutomationTrigger(at)
 }
 
@@ -1149,6 +1172,7 @@ func (r *Router) registerRoutes() {
 	r.app.Register(r.infoRoute())
 	r.app.Register(r.authRoutes()...)
 	r.app.Register(r.apiAuthRoutes()...)
+	r.app.Register(r.mcpRoute())
 	r.app.Register(r.userRoutes()...)
 	// OB-5 (ADR-005 decision 1): the webmail REST surface under /mail, gated
 	// like /users/me (dashboard session, optional workspace header).

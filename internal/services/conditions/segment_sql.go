@@ -66,7 +66,19 @@ const (
 	opNotOneOf    = "not_one_of"
 	opExists      = "exists"
 	opNotExists   = "not_exists"
+	// RF-F076 (GAP-29): tag-membership operators on the "tags" field. The
+	// value is a non-empty array of tag labels, matched through the
+	// subscriber_tags join with the workspace correlation (see
+	// buildSegmentTagsRule).
+	opInTags    = "in_tags"
+	opNotInTags = "not_in_tags"
 )
+
+// fieldTags is the segment condition field carrying the tag-membership rule
+// (RF-F076). It is not a subscribers column — the rule compiles to a
+// correlated EXISTS over the tag join, so it stays out of the direct-column
+// whitelist.
+const fieldTags = "tags"
 
 var (
 	textOperators = []string{
@@ -306,6 +318,15 @@ func validateSegmentRule(group, rule int, r models.SegmentConditionRule) []strin
 		return validateSegmentValue(at, r, segmentFieldKindCustom)
 	}
 
+	if field == fieldTags {
+		switch r.Operator {
+		case opInTags, opNotInTags:
+		default:
+			return []string{at("operator %q is not allowed for field %q", r.Operator, field)}
+		}
+		return validateTagNames(at, r)
+	}
+
 	ops, ok := segmentDirectFields[field]
 	if !ok {
 		return []string{at("unknown field %q", field)}
@@ -320,6 +341,23 @@ func validateSegmentRule(group, rule int, r models.SegmentConditionRule) []strin
 		return validateSegmentValue(at, r, segmentFieldKindText)
 	}
 	return validateSegmentValue(at, r, segmentFieldKindText)
+}
+
+// validateTagNames checks an in_tags/not_in_tags value: a non-empty array of
+// non-empty tag labels. The labels travel as bound parameters, never as SQL
+// text — only the structural `?` placeholders are interpolated.
+func validateTagNames(at func(string, ...any) string, r models.SegmentConditionRule) []string {
+	arr, ok := r.Value.([]any)
+	if !ok || len(arr) == 0 {
+		return []string{at("operator %q requires a non-empty array of tag names", r.Operator)}
+	}
+	for _, el := range arr {
+		s, isStr := el.(string)
+		if !isStr || strings.TrimSpace(s) == "" {
+			return []string{at("operator %q requires non-empty string tag names", r.Operator)}
+		}
+	}
+	return nil
 }
 
 type segmentFieldKind int
@@ -448,6 +486,9 @@ func buildSegmentRule(r models.SegmentConditionRule) (string, []any, error) {
 		}
 		return buildSegmentCustomFieldRule(key, r.Operator, r.Value)
 	}
+	if field == fieldTags {
+		return buildSegmentTagsRule(r.Operator, r.Value)
+	}
 	if _, ok := segmentDirectFields[field]; !ok {
 		return "", nil, fmt.Errorf("unknown field %q", field)
 	}
@@ -456,6 +497,43 @@ func buildSegmentRule(r models.SegmentConditionRule) (string, []any, error) {
 		return buildSegmentDateRule(field, r.Operator, r.Value)
 	}
 	return buildSegmentTextRule(field, r.Operator, r.Value)
+}
+
+// segTagExistsBase is the tag-membership subquery shape (RF-F076): the `%s`
+// is filled only with `?` placeholders built from the label count, never with
+// user input — labels ride the bind vars. The correlation
+// `tags.workspace_id = subscribers.workspace_id` pins every matched tag to
+// the same workspace as the subscriber row, so a same-named tag from another
+// workspace can never satisfy the predicate (segment queries always run
+// inside a workspace scope, where subscribers.workspace_id is that scope).
+const segTagExistsBase = "EXISTS (SELECT 1 FROM subscriber_tags " +
+	"JOIN tags ON tags.id = subscriber_tags.tag_id " +
+	"WHERE subscriber_tags.subscriber_id = subscribers.id " +
+	"AND tags.workspace_id = subscribers.workspace_id " +
+	"AND tags.name IN (%s))"
+
+// buildSegmentTagsRule compiles the in_tags/not_in_tags rule. in_tags means
+// the subscriber carries at least one of the labels; not_in_tags means it
+// carries none of them.
+func buildSegmentTagsRule(op string, value any) (string, []any, error) {
+	arr, ok := value.([]any)
+	if !ok || len(arr) == 0 {
+		return "", nil, fmt.Errorf("operator %q requires a non-empty array of tag names", op)
+	}
+	vals := make([]any, 0, len(arr))
+	for _, el := range arr {
+		s, isStr := el.(string)
+		if !isStr || strings.TrimSpace(s) == "" {
+			return "", nil, fmt.Errorf("operator %q requires non-empty string tag names", op)
+		}
+		vals = append(vals, s)
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(vals)), ",")
+	exists := fmt.Sprintf(segTagExistsBase, placeholders)
+	if op == opNotInTags {
+		return "NOT " + exists, vals, nil
+	}
+	return exists, vals, nil
 }
 
 func joinSegmentInList(col, op string, value any) (string, []any, error) {

@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"net/http"
 	"runtime/debug"
+	"strconv"
 	"sync"
 	"time"
 
@@ -178,7 +179,9 @@ func (h *ErrorHook) send(event ErrorEvent, timeout time.Duration) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Posta-ErrorHook/1.0")
 	if h.secret != "" {
-		req.Header.Set("X-Posta-Signature", "sha256="+webhook.SignBody(h.secret, body))
+		ts := time.Now().Unix()
+		req.Header.Set(webhook.TimestampHeader, strconv.FormatInt(ts, 10))
+		req.Header.Set(webhook.SignatureHeader, "sha256="+webhook.SignDelivery(h.secret, ts, body))
 	}
 
 	resp, err := h.client.Do(req)

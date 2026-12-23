@@ -47,6 +47,39 @@ type unsubData struct {
 	Message     string
 	ButtonLabel string
 	Fine        string
+	// PreferencesURL is the hosted preference-center link for this recipient
+	// (RF-F073). Empty hides the link (e.g. when the recipient has no
+	// contact record to scope the token with).
+	PreferencesURL string
+}
+
+// preferencesListRow is one list on the hosted preference-center page
+// (RF-F073): the recipient's current relationship with it.
+type preferencesListRow struct {
+	ListID      uint
+	Name        string
+	Description string
+	// Member is true while a membership row exists (consented or pending).
+	Member bool
+	// Pending marks a membership still awaiting its double-opt-in
+	// confirmation; toggling it off withdraws the pending request.
+	Pending bool
+	// Suppressed marks a list-scoped opt-out: the list shows as off and the
+	// opt-in toggle is offered.
+	Suppressed bool
+}
+
+// preferencesData drives the hosted preference-center page (RF-F073).
+type preferencesData struct {
+	Title     string
+	Heading   string
+	Recipient string
+	Token     string
+	Lists     []preferencesListRow
+	Language  string
+	// Done is non-empty after a toggle or language save redirects back, and
+	// renders the confirmation band.
+	Done string
 }
 
 // webViewData drives the hosted email page.
@@ -109,12 +142,39 @@ const trackingPageTemplates = `
     padding:13px 32px;border-radius:10px;text-decoration:none;transition:background .15s}
   .btn-primary{background:#7c3aed;color:#fff}
   .btn-primary:hover{background:#6d28d9}
+  .btn-secondary{background:#f3f4f6;color:#374151}
+  .btn-secondary:hover{background:#e5e7eb}
   .fine{font-size:13px;color:#9ca3af;margin-top:16px}
+  .fine a{color:#7c3aed;font-weight:600;text-decoration:none}
+  .fine a:hover{text-decoration:underline}
+  .banner{background:#dcfce7;color:#166534;border-radius:10px;padding:12px 16px;
+    font-size:14px;font-weight:600;margin-bottom:22px;text-align:left}
+  .pref-list{text-align:left;margin:20px 0 4px}
+  .pref-item{border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin-bottom:12px}
+  .pref-name{font-size:15px;font-weight:600;color:#111827;margin:0 0 2px}
+  .pref-desc{font-size:13px;color:#6b7280;margin:0 0 10px}
+  .pref-state{font-size:12px;font-weight:600;margin:0 0 12px}
+  .pref-on{color:#16a34a}
+  .pref-off{color:#9ca3af}
+  .pref-pending{color:#d97706}
+  .pref-item form{margin:0}
+  .btn-small{padding:9px 20px;font-size:13px;border-radius:8px}
+  .lang-label{display:block;font-size:13px;font-weight:600;color:#374151;text-align:left;margin:22px 0 8px}
+  .lang-input{width:100%;max-width:220px;padding:11px 14px;font-size:15px;color:#111827;
+    border:1px solid #d1d5db;border-radius:10px;background:#fff}
+  .lang-input:focus{outline:2px solid #7c3aed;outline-offset:1px;border-color:#7c3aed}
   @media (prefers-color-scheme:dark){
     body{background:#0f1115;color:#cbd2dd}
     .card{background:#1a1d24;box-shadow:none}
     h1{color:#f3f4f6}
     .recipient{background:#2a2e38;color:#f3f4f6}
+    .btn-secondary{background:#2a2e38;color:#cbd2dd}
+    .btn-secondary:hover{background:#333845}
+    .pref-item{border-color:#2a2e38}
+    .pref-name{color:#f3f4f6}
+    .banner{background:#14321f;color:#86efac}
+    .lang-label{color:#cbd2dd}
+    .lang-input{background:#111418;color:#f3f4f6;border-color:#2a2e38}
   }
 </style>
 </head>
@@ -147,6 +207,7 @@ const trackingPageTemplates = `
       <button type="submit" class="btn btn-primary">{{.ButtonLabel}}</button>
     </form>
     {{if .Fine}}<p class="fine">{{.Fine}}</p>{{end}}
+    {{if .PreferencesURL}}<p class="fine"><a href="{{.PreferencesURL}}">Manage all your subscriptions and preferences</a></p>{{end}}
   </div>
 </body>
 </html>{{end}}
@@ -162,6 +223,51 @@ const trackingPageTemplates = `
       <button type="submit" class="btn btn-primary">{{.ButtonLabel}}</button>
     </form>
     {{if .Fine}}<p class="fine">{{.Fine}}</p>{{end}}
+  </div>
+</body>
+</html>{{end}}
+
+{{define "preferences"}}{{template "head" .}}
+<body>
+  <div class="card">
+    <div class="badge badge-brand">{{template "icon" "brand"}}</div>
+    <h1>{{.Heading}}</h1>
+    {{if .Recipient}}<span class="recipient">{{.Recipient}}</span>{{end}}
+    {{if .Done}}<div class="banner">Your preferences have been updated.</div>{{end}}
+    {{if .Lists}}
+    <div class="pref-list">
+      {{range .Lists}}
+      <div class="pref-item">
+        <p class="pref-name">{{.Name}}</p>
+        {{if .Description}}<p class="pref-desc">{{.Description}}</p>{{end}}
+        {{if .Suppressed}}
+        <p class="pref-state pref-off">Not subscribed</p>
+        <form method="POST" action="/t/prefs/{{$.Token}}/list/{{.ListID}}/optin">
+          <button type="submit" class="btn btn-primary btn-small">Subscribe again</button>
+        </form>
+        {{else if .Pending}}
+        <p class="pref-state pref-pending">Waiting for your confirmation</p>
+        <form method="POST" action="/t/prefs/{{$.Token}}/list/{{.ListID}}/optout">
+          <button type="submit" class="btn btn-secondary btn-small">Cancel request</button>
+        </form>
+        {{else}}
+        <p class="pref-state pref-on">Subscribed</p>
+        <form method="POST" action="/t/prefs/{{$.Token}}/list/{{.ListID}}/optout">
+          <button type="submit" class="btn btn-secondary btn-small">Unsubscribe</button>
+        </form>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <p>You're not subscribed to any lists with this address.</p>
+    {{end}}
+    <form method="POST" action="/t/prefs/{{.Token}}/language">
+      <label class="lang-label" for="language">Email language</label>
+      <input class="lang-input" type="text" id="language" name="language" maxlength="10" value="{{.Language}}">
+      <button type="submit" class="btn btn-secondary btn-small" style="margin-top:10px">Save language</button>
+    </form>
+    <p class="fine">This link only manages the subscriptions of the address above.</p>
   </div>
 </body>
 </html>{{end}}

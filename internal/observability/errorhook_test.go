@@ -20,30 +20,30 @@
 package observability
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/goposta/posta/internal/models"
+	"github.com/goposta/posta/internal/services/webhook"
 )
 
 // recordingCollector is an httptest webhook target plus a stub platform-event
 // recorder, so hook emission is asserted on both channels (GAP-51: webhook +
 // event row).
 type recordingCollector struct {
-	mu        sync.Mutex
-	bodies    []ErrorEvent
-	sigs      []string
-	status    int
-	events    []*models.Event
-	failStore bool
+	mu         sync.Mutex
+	bodies     []ErrorEvent
+	sigs       []string
+	timestamps []string
+	status     int
+	events     []*models.Event
+	failStore  bool
 }
 
 func (r *recordingCollector) handler() http.Handler {
@@ -55,6 +55,7 @@ func (r *recordingCollector) handler() http.Handler {
 		defer r.mu.Unlock()
 		r.bodies = append(r.bodies, ev)
 		r.sigs = append(r.sigs, req.Header.Get("X-Posta-Signature"))
+		r.timestamps = append(r.timestamps, req.Header.Get("X-Posta-Timestamp"))
 		if r.status != 0 {
 			w.WriteHeader(r.status)
 			return
@@ -138,6 +139,7 @@ func TestErrorHookEmitsPanicEvent(t *testing.T) {
 	collector.mu.Lock()
 	ev := collector.bodies[0]
 	sig := collector.sigs[0]
+	tsRaw := collector.timestamps[0]
 	collector.mu.Unlock()
 
 	if ev.Event != "runtime.error" {
@@ -159,15 +161,15 @@ func TestErrorHookEmitsPanicEvent(t *testing.T) {
 		t.Fatalf("timestamp not RFC3339: %v", err)
 	}
 
-	// HMAC: re-sign the exact body the receiver saw. We re-marshal the decoded
-	// event — json.Marshal is deterministic for this struct, so the signature
-	// must match byte-for-byte.
+	// Signature: GAP-14 signs "<timestamp>.<body>" — verify through the
+	// dispatcher's own verifier, the exact check a receiver implements.
+	ts, err := strconv.ParseInt(tsRaw, 10, 64)
+	if err != nil {
+		t.Fatalf("bad X-Posta-Timestamp %q: %v", tsRaw, err)
+	}
 	body, _ := json.Marshal(ev)
-	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write(body)
-	want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
-	if sig != want {
-		t.Fatalf("signature = %q, want %q (same scheme as delivery webhooks)", sig, want)
+	if v := webhook.VerifySignature(secret, ts, body, sig, webhook.SignatureTolerance); v != webhook.SignatureValid {
+		t.Fatalf("signature verdict = %v, want SignatureValid (timestamped delivery scheme)", v)
 	}
 
 	// Platform-events copy.

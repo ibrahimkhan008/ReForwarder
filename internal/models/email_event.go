@@ -53,15 +53,20 @@ const (
 // kept. Denormalized "first time" timestamps live on the Email row itself and
 // are write-once there; repeated events may still add timeline rows.
 type EmailEvent struct {
-	ID          uint   `json:"id" gorm:"primaryKey"`
-	EmailUUID   string `json:"email_uuid" gorm:"type:uuid;not null;index:idx_email_events_email;index:idx_email_events_dedup,unique"`
-	WorkspaceID *uint  `json:"workspace_id,omitempty" gorm:"index"`
+	ID        uint   `json:"id" gorm:"primaryKey"`
+	EmailUUID string `json:"email_uuid" gorm:"type:uuid;not null;index:idx_email_events_email;index:idx_email_events_dedup,unique"`
+	// WorkspaceID leads idx_email_events_recipient_scope (GAP-32): the
+	// per-subscriber activity timeline filters events by workspace + recipient
+	// email and reads them newest first, so the composite covers the join's
+	// filter and its occurred_at ordering. Additive index; AutoMigrate creates
+	// it in place.
+	WorkspaceID *uint  `json:"workspace_id,omitempty" gorm:"index;index:idx_email_events_recipient_scope,priority:1"`
 	Type        string `json:"type" gorm:"size:20;not null;index:idx_email_events_type_created,priority:1;index:idx_email_events_dedup,unique"`
 	// sent|delivered|failed|forwarded|opened|clicked|bounced|complained|unsubscribed
-	OccurredAt      time.Time `json:"occurred_at" gorm:"not null;index:idx_email_events_type_created,priority:2"`
+	OccurredAt      time.Time `json:"occurred_at" gorm:"not null;index:idx_email_events_type_created,priority:2;index:idx_email_events_recipient_scope,priority:3"`
 	Provider        string    `json:"provider" gorm:"size:32;not null;default:''"`
 	ProviderEventID string    `json:"provider_event_id,omitempty" gorm:"size:120;index:idx_email_events_dedup,unique"`
-	Recipient       string    `json:"recipient" gorm:"size:255;not null;default:''"`
+	Recipient       string    `json:"recipient" gorm:"size:255;not null;default:'';index:idx_email_events_recipient_scope,priority:2"`
 	IP              string    `json:"ip,omitempty" gorm:"size:45"`
 	UserAgent       string    `json:"user_agent,omitempty" gorm:"type:text"`
 	URL             string    `json:"url,omitempty" gorm:"type:text"` // clicked URL

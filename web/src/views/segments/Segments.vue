@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { segmentsApi, segmentsApiError, fieldDefFor, isCustomField, customFieldKey, SEGMENT_OPERATOR_PHRASES } from '../../api/segments'
+import { exportsApi } from '../../api/exports'
 import type { SegmentCondition, SegmentRule, SegmentRow } from '../../api/types'
 import Pagination from '../../components/Pagination.vue'
 import ConfirmDialog from '../../components/ConfirmDialog.vue'
@@ -115,6 +116,13 @@ function onSaved(message: string) {
 }
 
 const busyId = ref<number | null>(null)
+
+// CSV export (GAP-27): stream this segment's member rows — the backend
+// resolves the saved condition, so the file matches the preview count.
+// A workspace-scoped read like the audit export, not editor-gated.
+function exportCsv(segment: SegmentRow) {
+  window.open(exportsApi.getSegmentExportUrl(segment.id), '_blank')
+}
 
 /** Duplicate = fetch the row, then POST it back with a " (copy)" name. */
 async function duplicate(segment: SegmentRow) {
@@ -249,6 +257,7 @@ function relativeTime(date: string): string {
                   </td>
                   <td>
                     <div class="seg-actions">
+                      <button class="btn btn-secondary btn-sm" @click="exportCsv(segment)">Export</button>
                       <button v-if="wsStore.canEdit" class="btn btn-secondary btn-sm" @click="openEdit(segment)">Edit</button>
                       <button v-if="wsStore.canEdit" class="btn btn-secondary btn-sm" :disabled="busyId === segment.id" @click="duplicate(segment)">
                         Duplicate

@@ -266,3 +266,93 @@ func (r *SubscriberListRepository) UnsuppressMember(listID, subscriberID uint) e
 	return r.db.Where("list_id = ? AND subscriber_id = ?", listID, subscriberID).
 		Delete(&models.SubscriberListUnsubscribe{}).Error
 }
+
+// BulkAddMembersWithStatus inserts memberships with an explicit consent
+// status (GAP-31 bulk list add): pending rows on double-opt-in lists,
+// confirmed otherwise — the single-member AddMember semantics, batched.
+// Duplicates are ON CONFLICT no-ops; the handler accounts them as
+// already-member skips via its own pre-check. Runs in bounded chunks inside
+// one transaction. Returns the number of memberships created.
+func (r *SubscriberListRepository) BulkAddMembersWithStatus(listID uint, subscriberIDs []uint, status models.SubscriberListMemberStatus) (int64, error) {
+	if len(subscriberIDs) == 0 {
+		return 0, nil
+	}
+	var affected int64
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		affected = 0
+		for _, chunk := range bulkIDChunks(subscriberIDs) {
+			members := make([]models.SubscriberListMember, 0, len(chunk))
+			for _, sid := range chunk {
+				members = append(members, models.SubscriberListMember{
+					ListID:       listID,
+					SubscriberID: sid,
+					Status:       status,
+				})
+			}
+			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&members)
+			if res.Error != nil {
+				return res.Error
+			}
+			affected += res.RowsAffected
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return affected, nil
+}
+
+// BulkRemoveMembers deletes the given subscribers' memberships from one list
+// (GAP-31 bulk list remove) in bounded chunks inside one transaction.
+// Memberships that do not exist are no-ops; the difference to the requested
+// set is the handler's not-member skip tail. Returns the number of
+// memberships removed.
+func (r *SubscriberListRepository) BulkRemoveMembers(listID uint, subscriberIDs []uint) (int64, error) {
+	if len(subscriberIDs) == 0 {
+		return 0, nil
+	}
+	var affected int64
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		affected = 0
+		for _, chunk := range bulkIDChunks(subscriberIDs) {
+			res := tx.Where("list_id = ?", listID).
+				Where("subscriber_id IN ?", chunk).
+				Delete(&models.SubscriberListMember{})
+			if res.Error != nil {
+				return res.Error
+			}
+			affected += res.RowsAffected
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return affected, nil
+}
+
+// MemberRowsForSubscriber returns every membership row of one subscriber
+// across all lists (RF-F073 preference center). The list-scoped opt-out
+// deletes the membership row, so what this returns is exactly the set of
+// lists the recipient can currently opt out of.
+func (r *SubscriberListRepository) MemberRowsForSubscriber(subscriberID uint) ([]models.SubscriberListMember, error) {
+	var members []models.SubscriberListMember
+	if err := r.db.Where("subscriber_id = ?", subscriberID).
+		Find(&members).Error; err != nil {
+		return nil, err
+	}
+	return members, nil
+}
+
+// SuppressionRowsForSubscriber returns every list-scoped opt-out row of one
+// subscriber (RF-F073 preference center): the lists the recipient previously
+// left and can opt back into.
+func (r *SubscriberListRepository) SuppressionRowsForSubscriber(subscriberID uint) ([]models.SubscriberListUnsubscribe, error) {
+	var rows []models.SubscriberListUnsubscribe
+	if err := r.db.Where("subscriber_id = ?", subscriberID).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}

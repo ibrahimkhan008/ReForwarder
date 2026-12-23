@@ -42,6 +42,7 @@ import (
 	"github.com/goposta/posta/internal/storage/blob"
 	"github.com/goposta/posta/internal/storage/repositories"
 	"github.com/jkaninda/logger"
+	"gorm.io/gorm"
 )
 
 const (
@@ -352,6 +353,12 @@ type SendRequest struct {
 	// ExternalID is a caller-supplied correlation id stored on the message so
 	// integrations can find their own sends in the logs API.
 	ExternalID string `json:"external_id,omitempty" doc:"Optional caller-supplied correlation id. Stored on the message and searchable in the message history."`
+	// IdempotencyKey is the caller-supplied dedup key (GAP-05, INF-031):
+	// replaying a send with the same key in the same workspace returns the
+	// first email instead of creating a duplicate. Set ONLY from the API's
+	// Idempotency-Key header by the send handler — never bound from the
+	// request body (json:"-") — and length-validated there (max 255).
+	IdempotencyKey string `json:"-"`
 	// SystemHeaders are headers Posta itself sets on internal sends, such as the
 	// Message-ID, In-Reply-To, and Reply-To that thread a form reply. They are
 	// never accepted from API callers and apply whether or not the platform
@@ -541,6 +548,9 @@ type SendTemplateRequest struct {
 	TemplateData map[string]any      `json:"template_data" doc:"Variables substituted into the template's {{ var_name }} placeholders. Reserved posta_* variables (e.g. posta_unsubscribe_url, posta_web_view_url) are injected automatically."`
 	Attachments  []models.Attachment `json:"attachments,omitempty" doc:"Optional file attachments. Each must include filename, content_type, and base64-encoded content. Subject to per-attachment and total size limits set by your plan."`
 	Unsubscribe  *Unsubscribe        `json:"unsubscribe,omitempty"`
+	// IdempotencyKey rides the API's Idempotency-Key header (GAP-05), set only
+	// by the send handler — never bound from the request body (json:"-").
+	IdempotencyKey string `json:"-"`
 }
 
 type SendResponse struct {
@@ -781,6 +791,24 @@ func (s *Service) Send(ctx context.Context, userID, apiKeyID uint, workspaceID *
 		return nil, fmt.Errorf("queue schedule validation: %w", err)
 	}
 
+	// GAP-05 caller-supplied idempotency (INF-031): a repeated send with the
+	// same Idempotency-Key in the same workspace replays the first email's
+	// identity instead of creating a duplicate — the response shape is
+	// identical either way. Checked before the rate limiter so a client retry
+	// storm cannot burn the caller's quota on replays. Keys are case-sensitive
+	// and workspace-scoped (a legacy personal-mode caller with no workspace is
+	// matched through workspace_id IS NULL). An unseen key is the normal path —
+	// fall through and create.
+	if req.IdempotencyKey != "" {
+		existing, err := s.emailRepo.FindByIdempotencyKey(workspaceID, req.IdempotencyKey)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("failed to check idempotency key: %w", err)
+		}
+		if existing != nil {
+			return &SendResponse{ID: existing.UUID, Status: existing.Status}, nil
+		}
+	}
+
 	req.From = s.applyDefaultSenderName(workspaceID, req.From)
 
 	// Enforce maintenance mode
@@ -956,8 +984,27 @@ func (s *Service) Send(ctx context.Context, userID, apiKeyID uint, workspaceID *
 		// delivery path can enforce TLS-only hops for this message.
 		RequireTLS: req.RequireTLS,
 	}
+	// GAP-05: the caller-supplied key rides the row so the per-workspace
+	// unique index can arbitrate concurrent same-key inserts.
+	if req.IdempotencyKey != "" {
+		key := req.IdempotencyKey
+		em.IdempotencyKey = &key
+	}
 
-	if err := s.emailRepo.Create(em); err != nil {
+	// The keyed create resolves the concurrent-duplicate race in the repo
+	// (GAP-05): when a same-key INSERT from a concurrent send wins the unique
+	// index, the loser replays the winner's row here — both callers observe
+	// the same email and the message enters the queue exactly once. Immediate
+	// and scheduled (send_at) sends share this create, so both paths dedupe.
+	if req.IdempotencyKey != "" {
+		row, existed, err := s.emailRepo.CreateWithIdempotencyKey(em)
+		if err != nil {
+			return nil, fmt.Errorf("failed to store email: %w", err)
+		}
+		if existed {
+			return &SendResponse{ID: row.UUID, Status: row.Status}, nil
+		}
+	} else if err := s.emailRepo.Create(em); err != nil {
 		return nil, fmt.Errorf("failed to store email: %w", err)
 	}
 
@@ -1340,15 +1387,16 @@ func (s *Service) SendWithTemplate(ctx context.Context, userID, apiKeyID uint, w
 	}
 
 	return s.Send(ctx, userID, apiKeyID, workspaceID, userEmail, &SendRequest{
-		From:         from,
-		To:           req.To,
-		Subject:      rendered.Subject,
-		HTML:         rendered.HTML,
-		Text:         rendered.Text,
-		Attachments:  req.Attachments,
-		TemplateName: tmpl.Name,
-		TemplateData: req.TemplateData,
-		Unsubscribe:  req.Unsubscribe,
+		From:           from,
+		To:             req.To,
+		Subject:        rendered.Subject,
+		HTML:           rendered.HTML,
+		Text:           rendered.Text,
+		Attachments:    req.Attachments,
+		TemplateName:   tmpl.Name,
+		TemplateData:   req.TemplateData,
+		Unsubscribe:    req.Unsubscribe,
+		IdempotencyKey: req.IdempotencyKey,
 	})
 }
 

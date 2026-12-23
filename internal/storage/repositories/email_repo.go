@@ -40,6 +40,49 @@ func (r *EmailRepository) Create(email *models.Email) error {
 	return r.db.Create(email).Error
 }
 
+// FindByIdempotencyKey resolves the email a caller-supplied idempotency key
+// already produced in the given workspace (GAP-05): the replay's fast path,
+// answered before Create. Keys are workspace-scoped and case-sensitive; a nil
+// workspaceID matches the legacy personal-mode rows (workspace_id IS NULL).
+// Returns gorm.ErrRecordNotFound when the key is unseen — the caller then
+// creates normally.
+func (r *EmailRepository) FindByIdempotencyKey(workspaceID *uint, key string) (*models.Email, error) {
+	var email models.Email
+	q := r.db.Where("idempotency_key = ?", key)
+	if workspaceID != nil {
+		q = q.Where("workspace_id = ?", *workspaceID)
+	} else {
+		q = q.Where("workspace_id IS NULL")
+	}
+	if err := q.First(&email).Error; err != nil {
+		return nil, err
+	}
+	return &email, nil
+}
+
+// CreateWithIdempotencyKey stores a keyed email (GAP-05) and resolves the
+// concurrent-duplicate race: the per-workspace unique index
+// (idx_emails_workspace_idempotency) makes a same-key INSERT from a second
+// sender fail with a unique violation, and the loser re-fetches the winner's
+// row and returns it (existed = true), so two concurrent identical-key sends
+// both observe the same email and never enqueue twice. Postgres unique
+// indexes treat NULLs as distinct, so keyless rows never conflict. The
+// caller must only use this path for emails carrying a non-nil
+// IdempotencyKey.
+func (r *EmailRepository) CreateWithIdempotencyKey(email *models.Email) (*models.Email, bool, error) {
+	if err := r.db.Create(email).Error; err != nil {
+		if !IsDuplicateName(err) {
+			return nil, false, err
+		}
+		existing, ferr := r.FindByIdempotencyKey(email.WorkspaceID, *email.IdempotencyKey)
+		if ferr != nil {
+			return nil, false, fmt.Errorf("idempotency key conflict but the winning row could not be re-fetched: %w (insert error: %v)", ferr, err)
+		}
+		return existing, true, nil
+	}
+	return email, false, nil
+}
+
 func (r *EmailRepository) Update(email *models.Email) error {
 	return r.db.Save(email).Error
 }

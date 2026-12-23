@@ -29,8 +29,12 @@ import (
 func (r *Router) registerWebhookDocs() {
 
 	sigHeader := okapi.DocHeader("X-Posta-Signature", "string",
-		"HMAC-SHA256 of the raw request body, formatted as sha256=<hex>. "+
-			"Verify it against the secret returned when the webhook was created.", true)
+		"HMAC-SHA256 of \"<X-Posta-Timestamp>.<raw request body>\", formatted as sha256=<hex>. "+
+			"Verify it against the secret returned when the webhook was created, and reject deliveries whose "+
+			"timestamp is older than 5 minutes. During a grace window you may also accept a missing "+
+			"X-Posta-Timestamp by verifying the legacy HMAC of the bare body.", true)
+	tsHeader := okapi.DocHeader("X-Posta-Timestamp", "string",
+		"Unix-seconds signing time; part of the signed material.", true)
 	uaHeader := okapi.DocHeader("User-Agent", "string", "Always \"Posta-Webhook/1.0\".", true)
 
 	received := okapi.DocResponse(200, okapi.M{"received": true})
@@ -39,7 +43,7 @@ func (r *Router) registerWebhookDocs() {
 		r.app.Webhook(name, http.MethodPost,
 			okapi.DocSummary(summary),
 			okapi.Tags("Webhooks"),
-			sigHeader, uaHeader,
+			sigHeader, tsHeader, uaHeader,
 			okapi.DocRequestBody(body),
 			received,
 		)

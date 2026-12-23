@@ -102,6 +102,38 @@ func (r *Router) trackingRoutes() []okapi.RouteDefinition {
 			Summary: "View email in browser",
 			Options: []okapi.RouteOption{okapi.DocHide()},
 		},
+		{
+			Method:  http.MethodGet,
+			Path:    "/t/prefs/{token}",
+			Handler: okapi.H(r.h.tracking.PreferencesPage),
+			Tags:    []string{tagTracking},
+			Summary: "Hosted preference center",
+			Options: []okapi.RouteOption{okapi.DocHide()},
+		},
+		{
+			Method:  http.MethodPost,
+			Path:    "/t/prefs/{token}/list/{list_id:int}/optout",
+			Handler: okapi.H(r.h.tracking.PreferencesOptOut),
+			Tags:    []string{tagTracking},
+			Summary: "Preference center opt-out",
+			Options: []okapi.RouteOption{okapi.DocHide()},
+		},
+		{
+			Method:  http.MethodPost,
+			Path:    "/t/prefs/{token}/list/{list_id:int}/optin",
+			Handler: okapi.H(r.h.tracking.PreferencesOptIn),
+			Tags:    []string{tagTracking},
+			Summary: "Preference center opt-in",
+			Options: []okapi.RouteOption{okapi.DocHide()},
+		},
+		{
+			Method:  http.MethodPost,
+			Path:    "/t/prefs/{token}/language",
+			Handler: okapi.H(r.h.tracking.PreferencesLanguage),
+			Tags:    []string{tagTracking},
+			Summary: "Preference center language",
+			Options: []okapi.RouteOption{okapi.DocHide()},
+		},
 	}
 }
 

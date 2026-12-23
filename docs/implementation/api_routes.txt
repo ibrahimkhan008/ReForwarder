@@ -68,7 +68,9 @@ DELETE /api/v1/workspaces/current/stylesheets/{id}
 DELETE /api/v1/workspaces/current/subscriber-lists/{id}
 DELETE /api/v1/workspaces/current/subscriber-lists/{id}/members
 DELETE /api/v1/workspaces/current/subscribers/{id}
+DELETE /api/v1/workspaces/current/subscribers/{id}/tags/{tag_id}
 DELETE /api/v1/workspaces/current/suppressions
+DELETE /api/v1/workspaces/current/tags/{id}
 DELETE /api/v1/workspaces/current/templates/{id}
 DELETE /api/v1/workspaces/current/templates/{id}/versions/{versionId}
 DELETE /api/v1/workspaces/current/unsubscribe-lists/{id}
@@ -218,6 +220,7 @@ GET    /api/v1/workspaces/current/logs/classifications
 GET    /api/v1/workspaces/current/logs/incoming-webhooks
 GET    /api/v1/workspaces/current/logs/incoming-webhooks/{id}
 GET    /api/v1/workspaces/current/logs/messages
+GET    /api/v1/workspaces/current/logs/messages/export
 GET    /api/v1/workspaces/current/logs/messages/{uuid}
 GET    /api/v1/workspaces/current/logs/messages/{uuid}/content
 GET    /api/v1/workspaces/current/logs/messages/{uuid}/events
@@ -236,6 +239,7 @@ GET    /api/v1/workspaces/current/plan
 GET    /api/v1/workspaces/current/segments
 GET    /api/v1/workspaces/current/segments/{id}
 GET    /api/v1/workspaces/current/segments/{id}/contacts
+GET    /api/v1/workspaces/current/segments/{id}/export
 GET    /api/v1/workspaces/current/settings
 GET    /api/v1/workspaces/current/smtp-credentials
 GET    /api/v1/workspaces/current/smtp-credentials/{id}
@@ -245,10 +249,17 @@ GET    /api/v1/workspaces/current/sso
 GET    /api/v1/workspaces/current/stylesheets
 GET    /api/v1/workspaces/current/subscriber-lists
 GET    /api/v1/workspaces/current/subscriber-lists/{id}
+GET    /api/v1/workspaces/current/subscriber-lists/{id}/export
 GET    /api/v1/workspaces/current/subscriber-lists/{id}/members
 GET    /api/v1/workspaces/current/subscribers
+GET    /api/v1/workspaces/current/subscribers/export
+GET    /api/v1/workspaces/current/subscribers/unsubscribe-reasons
 GET    /api/v1/workspaces/current/subscribers/{id}
+GET    /api/v1/workspaces/current/subscribers/{id}/activity
+GET    /api/v1/workspaces/current/subscribers/{id}/tags
 GET    /api/v1/workspaces/current/suppressions
+GET    /api/v1/workspaces/current/tags
+GET    /api/v1/workspaces/current/tags/{id}/subscribers
 GET    /api/v1/workspaces/current/templates
 GET    /api/v1/workspaces/current/templates/{id}
 GET    /api/v1/workspaces/current/templates/{id}/export
@@ -266,6 +277,7 @@ GET    /readyz
 GET    /t/c/{message_id}/{hash}
 GET    /t/confirm/{token}
 GET    /t/o/{message_id}
+GET    /t/prefs/{token}
 GET    /t/u/tx/{token}
 GET    /t/u/{token}
 GET    /t/v/{token}
@@ -345,6 +357,7 @@ POST   /api/v1/mail/messages/{uid}/flags
 POST   /api/v1/mail/messages/{uid}/move
 POST   /api/v1/mail/search
 POST   /api/v1/mail/send
+POST   /api/v1/mcp
 POST   /api/v1/subscriber-lists/subscribe
 POST   /api/v1/subscriber-lists/{id}/resubscribe
 POST   /api/v1/subscriber-lists/{id}/unsubscribe
@@ -427,9 +440,12 @@ POST   /api/v1/workspaces/current/subscriber-lists/{id}/members/{subscriberId}/r
 POST   /api/v1/workspaces/current/subscriber-lists/{id}/resubscribe
 POST   /api/v1/workspaces/current/subscriber-lists/{id}/unsubscribe
 POST   /api/v1/workspaces/current/subscribers
+POST   /api/v1/workspaces/current/subscribers/bulk
 POST   /api/v1/workspaces/current/subscribers/import/csv
 POST   /api/v1/workspaces/current/subscribers/import/json
+POST   /api/v1/workspaces/current/subscribers/{id}/tags
 POST   /api/v1/workspaces/current/suppressions
+POST   /api/v1/workspaces/current/tags
 POST   /api/v1/workspaces/current/templates
 POST   /api/v1/workspaces/current/templates/import
 POST   /api/v1/workspaces/current/templates/import-html
@@ -442,7 +458,11 @@ POST   /api/v1/workspaces/current/templates/{id}/versions/{versionId}/preview
 POST   /api/v1/workspaces/current/unsubscribe-lists
 POST   /api/v1/workspaces/current/webhook-deliveries/{id}/replay
 POST   /api/v1/workspaces/current/webhooks
+POST   /api/v1/workspaces/current/webhooks/{id}/test
 POST   /t/confirm/{token}
+POST   /t/prefs/{token}/language
+POST   /t/prefs/{token}/list/{list_id}/optin
+POST   /t/prefs/{token}/list/{list_id}/optout
 POST   /t/u/tx/{token}
 POST   /t/u/{token}
 PUT    /api/v1/admin/domains/{id}/verification
@@ -479,6 +499,7 @@ PUT    /api/v1/workspaces/current/sso
 PUT    /api/v1/workspaces/current/stylesheets/{id}
 PUT    /api/v1/workspaces/current/subscriber-lists/{id}
 PUT    /api/v1/workspaces/current/subscribers/{id}
+PUT    /api/v1/workspaces/current/tags/{id}
 PUT    /api/v1/workspaces/current/templates/{id}
 PUT    /api/v1/workspaces/current/templates/{id}/versions/{versionId}
 PUT    /api/v1/workspaces/current/unsubscribe-lists/{id}

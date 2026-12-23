@@ -72,6 +72,22 @@ func (r *Router) infoRoute() okapi.RouteDefinition {
 	}
 }
 
+// mcpRoute returns the route definition for the Model Context Protocol
+// endpoint (GAP-24). API-key auth only: MCP clients are machine callers, so
+// dashboard sessions must not reach it.
+func (r *Router) mcpRoute() okapi.RouteDefinition {
+	return okapi.RouteDefinition{
+		Method:      http.MethodPost,
+		Path:        "/mcp",
+		Handler:     r.h.mcp.Handle,
+		Group:       r.v1,
+		Middlewares: []okapi.Middleware{r.mw.apiKey},
+		Tags:        []string{"MCP"},
+		Summary:     "Model Context Protocol endpoint (GAP-24)",
+		Description: "JSON-RPC 2.0 over Streamable HTTP: initialize, notifications/initialized, tools/list, tools/call. API-key auth (Authorization: Bearer psk_...); each tool demands exactly the read or the send scope.",
+	}
+}
+
 // authRoutes returns route definitions for authentication endpoints.
 func (r *Router) authRoutes() []okapi.RouteDefinition {
 	authGroup := r.v1.Group("/auth", r.mw.loginLimiter).WithTagInfo(okapi.GroupTag{

@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -152,10 +153,12 @@ func newPermissiveDispatcher() *Dispatcher {
 
 func TestDispatcher_SignatureHeader(t *testing.T) {
 	var receivedSig string
+	var receivedTS string
 	var receivedBody []byte
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		receivedSig = r.Header.Get("X-Posta-Signature")
+		receivedTS = r.Header.Get("X-Posta-Timestamp")
 		buf := make([]byte, r.ContentLength)
 		_, _ = r.Body.Read(buf)
 		receivedBody = buf
@@ -183,7 +186,13 @@ func TestDispatcher_SignatureHeader(t *testing.T) {
 		t.Fatalf("expected 200, got %d", statusCode)
 	}
 
-	expectedSig := "sha256=" + signPayload(secret, body)
+	// GAP-14: the signature covers "<timestamp>.<rawBody>" and the timestamp
+	// rides in its own header.
+	ts, err := strconv.ParseInt(receivedTS, 10, 64)
+	if err != nil {
+		t.Fatalf("X-Posta-Timestamp = %q, want unix seconds: %v", receivedTS, err)
+	}
+	expectedSig := "sha256=" + signPayload(secret, SignedMaterial(ts, body))
 	if receivedSig != expectedSig {
 		t.Errorf("signature = %q, want %q", receivedSig, expectedSig)
 	}

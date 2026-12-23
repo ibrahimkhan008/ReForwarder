@@ -21,18 +21,17 @@ package meticalert
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/goposta/posta/internal/models"
+	"github.com/goposta/posta/internal/services/webhook"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -107,9 +106,10 @@ func (m *recordingMailer) count() int {
 // ---- harness ---------------------------------------------------------------
 
 type webhookRecorder struct {
-	mu     sync.Mutex
-	bodies []alertPayload
-	sigs   []string
+	mu         sync.Mutex
+	bodies     []alertPayload
+	sigs       []string
+	timestamps []string
 }
 
 func (w *webhookRecorder) handler() http.HandlerFunc {
@@ -121,6 +121,7 @@ func (w *webhookRecorder) handler() http.HandlerFunc {
 		defer w.mu.Unlock()
 		w.bodies = append(w.bodies, p)
 		w.sigs = append(w.sigs, req.Header.Get("X-Posta-Signature"))
+		w.timestamps = append(w.timestamps, req.Header.Get("X-Posta-Timestamp"))
 		rw.WriteHeader(http.StatusOK)
 	}
 }
@@ -376,7 +377,7 @@ func TestAlertDisabledAndRemovedRules(t *testing.T) {
 // episode must produce (1) a metric_alert.fired platform event with the right
 // shape, (2) a webhook whose payload carries the rule, value and resolution
 // flag and whose X-Posta-Signature verifies under the rule's secret (the
-// shared webhook.SignBody scheme), (3) the optional email.
+// timestamped webhook delivery scheme, GAP-14), (3) the optional email.
 func TestAlertFireActionsEventWebhookEmail(t *testing.T) {
 	h := newTestHarness(t, "")
 	whURL := h.webhookServer(t)
@@ -409,12 +410,14 @@ func TestAlertFireActionsEventWebhookEmail(t *testing.T) {
 	if p.Event != "metric_alert.fired" || p.RuleID != "q1" || p.Value != 55 || p.Resolved {
 		t.Fatalf("webhook payload wrong: %+v", p)
 	}
+	tsRaw := h.webhookTimestamps()[0]
+	ts, err := strconv.ParseInt(tsRaw, 10, 64)
+	if err != nil {
+		t.Fatalf("bad X-Posta-Timestamp %q: %v", tsRaw, err)
+	}
 	body, _ := json.Marshal(p)
-	mac := hmac.New(sha256.New, []byte("s3cret"))
-	mac.Write(body)
-	wantSig := "sha256=" + hex.EncodeToString(mac.Sum(nil))
-	if got := h.webhookSigs()[0]; got != wantSig {
-		t.Fatalf("webhook signature = %q, want %q (webhook.SignBody scheme)", got, wantSig)
+	if v := webhook.VerifySignature("s3cret", ts, body, h.webhookSigs()[0], webhook.SignatureTolerance); v != webhook.SignatureValid {
+		t.Fatalf("webhook signature verdict = %v, want SignatureValid (timestamped delivery scheme)", v)
 	}
 
 	if got := h.mailer.count(); got != 1 {
@@ -492,4 +495,10 @@ func (h *testHarness) webhookSigs() []string {
 	h.webhooks.mu.Lock()
 	defer h.webhooks.mu.Unlock()
 	return append([]string(nil), h.webhooks.sigs...)
+}
+
+func (h *testHarness) webhookTimestamps() []string {
+	h.webhooks.mu.Lock()
+	defer h.webhooks.mu.Unlock()
+	return append([]string(nil), h.webhooks.timestamps...)
 }

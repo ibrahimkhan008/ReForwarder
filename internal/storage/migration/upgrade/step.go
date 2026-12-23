@@ -73,6 +73,10 @@ var registry = []Step{
 		ID:    "2026-12-23-emails-updated-at",
 		Apply: applyEmailsUpdatedAt,
 	},
+	{
+		ID:    "2026-12-23-emails-idempotency",
+		Apply: applyEmailsIdempotencyKey,
+	},
 }
 
 func Registry() []Step {

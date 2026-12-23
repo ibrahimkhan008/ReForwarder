@@ -56,6 +56,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -564,7 +565,9 @@ func (e *Engine) deliverWebhook(rule Rule, payload alertPayload) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Posta-MetricAlert/1.0")
 	if rule.WebhookSecret != "" {
-		req.Header.Set("X-Posta-Signature", "sha256="+webhook.SignBody(rule.WebhookSecret, body))
+		ts := time.Now().Unix()
+		req.Header.Set(webhook.TimestampHeader, strconv.FormatInt(ts, 10))
+		req.Header.Set(webhook.SignatureHeader, "sha256="+webhook.SignDelivery(rule.WebhookSecret, ts, body))
 	}
 	if e.client == nil {
 		return

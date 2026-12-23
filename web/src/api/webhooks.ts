@@ -11,6 +11,27 @@ export const webhooksApi = {
   delete(id: number) {
     return api.delete(`/workspaces/current/webhooks/${id}`)
   },
+  // GAP-18: dispatch one representative sample event to the endpoint through
+  // the real signing and SSRF-guarded delivery path. The attempt lands in the
+  // delivery history as a distinguishable synthetic `test.fire` event.
+  // `event` defaults to the endpoint's first subscribed event; `from`
+  // optionally exercises the endpoint's sender filters.
+  testFire(id: number, data: { event?: string; from?: string } = {}) {
+    return api.post<ApiResponse<WebhookTestFireResult>>(`/workspaces/current/webhooks/${id}/test`, data)
+  },
+}
+
+/** Outcome of one test-fire delivery (GAP-18). */
+export interface WebhookTestFireResult {
+  webhook_id: number
+  event: string
+  /** Recorded webhook_deliveries row; 0 when the sample was filtered out. */
+  delivery_id: number
+  /** Empty when the sample was filtered out by the endpoint's sender filters. */
+  status: '' | 'success' | 'failed'
+  http_status_code: number
+  error_message?: string
+  filtered: boolean
 }
 
 /** Result of one operator-initiated replay of a failed delivery (R-06). */

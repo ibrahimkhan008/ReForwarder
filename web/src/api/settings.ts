@@ -45,11 +45,30 @@ export const settingsApi = {
   // Workspace operational settings (timezone, sender defaults, webhook retries,
   // API-key expiry, bounce auto-suppress). Scoped via X-Posta-Workspace-Id.
   getWorkspaceSettings() {
-    return api.get<ApiResponse<WorkspaceSettings>>('/workspaces/current/settings')
+    return api.get<ApiResponse<WorkspaceSettings & WorkspaceSettingsTrackingFields>>(
+      '/workspaces/current/settings'
+    )
   },
   updateWorkspaceSettings(
-    data: Partial<Omit<WorkspaceSettings, 'id' | 'workspace_id' | 'created_at' | 'updated_at'>>
+    data: Partial<Omit<WorkspaceSettings, 'id' | 'workspace_id' | 'created_at' | 'updated_at'>> &
+      WorkspaceSettingsTrackingFields
   ) {
-    return api.put<ApiResponse<WorkspaceSettings>>('/workspaces/current/settings', data)
+    return api.put<ApiResponse<WorkspaceSettings & WorkspaceSettingsTrackingFields>>(
+      '/workspaces/current/settings',
+      data
+    )
   },
+}
+
+// RF-F029 per-workspace custom tracking domain. The fields ride the shared
+// workspace-settings endpoints; they are declared here (not types.ts) until
+// the shared WorkspaceSettings type gains them. Setting `tracking_domain`
+// stores the hostname unverified and mints the TXT token; sending
+// `verify_tracking_domain` re-checks the record immediately.
+export interface WorkspaceSettingsTrackingFields {
+  tracking_domain?: string
+  tracking_domain_token?: string
+  tracking_domain_verified?: boolean
+  tracking_domain_verified_at?: string | null
+  verify_tracking_domain?: boolean
 }

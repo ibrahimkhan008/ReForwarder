@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { logsApi } from '../../api/logs'
+import { exportsApi } from '../../api/exports'
 import type { MessageRow } from '../../api/types'
 import Pagination from '../../components/Pagination.vue'
 import { usePagination } from '../../composables/usePagination'
@@ -134,6 +135,24 @@ function refresh() {
   load(pageable.value.current_page)
 }
 
+// CSV export (GAP-27): open the export endpoint with the same filters the
+// list is showing — the session cookie travels with the navigation and the
+// server streams the file (the audit log export's way).
+function exportCsv() {
+  const url = exportsApi.getMessagesExportUrl({
+    status: statuses.value,
+    channel: filters.value.channel || undefined,
+    contact: filters.value.contact || undefined,
+    message_id: filters.value.message_id || undefined,
+    external_id: filters.value.external_id || undefined,
+    list_id: filters.value.list_id || undefined,
+    template_id: filters.value.template_id || undefined,
+    block_id: filters.value.block_id || undefined,
+    broadcast_id: filters.value.broadcast_id || undefined,
+  })
+  window.open(url, '_blank')
+}
+
 // Close the open filter popover when clicking anywhere outside of it.
 function closePopover(e: MouseEvent) {
   if (!openFilter.value) return
@@ -236,10 +255,13 @@ onMounted(() => {
         <h1>Message History</h1>
         <p class="page-description">Every outbound message with its delivery timeline — sent, opened, clicked, bounced.</p>
       </div>
-      <button class="btn btn-secondary" :disabled="loading" @click="refresh">
-        <span class="mdi" :class="loading ? 'mdi-loading mdi-spin' : 'mdi-refresh'"></span>
-        Refresh
-      </button>
+      <div style="display: flex; gap: 8px">
+        <button class="btn btn-secondary" @click="exportCsv">Export CSV</button>
+        <button class="btn btn-secondary" :disabled="loading" @click="refresh">
+          <span class="mdi" :class="loading ? 'mdi-loading mdi-spin' : 'mdi-refresh'"></span>
+          Refresh
+        </button>
+      </div>
     </div>
 
     <!-- Classification breakdown (SF-53): how the providers' bounces and

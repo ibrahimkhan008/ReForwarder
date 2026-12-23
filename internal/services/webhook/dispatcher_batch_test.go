@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -148,9 +149,11 @@ func TestBatchingFlushesOnInterval(t *testing.T) {
 
 func TestBatchingSignsBatchBody(t *testing.T) {
 	var gotSig string
+	var gotTS string
 	var gotBody []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotSig = r.Header.Get("X-Posta-Signature")
+		gotSig = r.Header.Get(SignatureHeader)
+		gotTS = r.Header.Get(TimestampHeader)
 		buf := make([]byte, r.ContentLength)
 		_, _ = r.Body.Read(buf)
 		gotBody = buf
@@ -166,9 +169,14 @@ func TestBatchingSignsBatchBody(t *testing.T) {
 	d.Close() // synchronous flush for the assertion below
 	waitFor(t, func() bool { return gotBody != nil })
 
-	want := "sha256=" + signPayload("batch-secret", gotBody)
-	if gotSig != want {
-		t.Fatalf("signature = %q, want signature over the batch bytes (%q)", gotSig, want)
+	// GAP-14: the batch flush signs "<timestamp>.<body>" through the same
+	// guarded post() path as every other delivery to a user-configured URL.
+	ts, err := strconv.ParseInt(gotTS, 10, 64)
+	if err != nil {
+		t.Fatalf("bad %s %q: %v", TimestampHeader, gotTS, err)
+	}
+	if v := VerifySignature("batch-secret", ts, gotBody, gotSig, SignatureTolerance); v != SignatureValid {
+		t.Fatalf("signature verdict = %v, want valid (signed over the batch bytes)", v)
 	}
 }
 

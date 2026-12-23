@@ -3,7 +3,7 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { workspaceApi } from '../../api/workspaces'
 import { oauthApi } from '../../api/oauth'
-import { settingsApi } from '../../api/settings'
+import { settingsApi, type WorkspaceSettingsTrackingFields } from '../../api/settings'
 import type { Workspace, Plan, OAuthProviderInfo, WorkspaceSSOConfig, WorkspaceSettings } from '../../api/types'
 import { useNotificationStore } from '../../stores/notification'
 import { useWorkspaceStore } from '../../stores/workspace'
@@ -66,7 +66,9 @@ const saving = ref(false)
 
 // Operational workspace settings (timezone, sender defaults, webhook retries,
 // API-key expiry, bounce auto-suppress) — backed by /workspaces/current/settings.
-const wsSettings = ref<Partial<WorkspaceSettings>>({
+// The custom tracking domain (RF-F029) rides the same endpoints; its token and
+// verification state are read-only here (minted and flipped by the backend).
+const wsSettings = ref<Partial<WorkspaceSettings> & WorkspaceSettingsTrackingFields>({
   timezone: 'UTC',
   default_sender_name: '',
   default_sender_email: '',
@@ -74,10 +76,21 @@ const wsSettings = ref<Partial<WorkspaceSettings>>({
   api_key_expiry_days: 90,
   bounce_auto_suppress: true,
   require_verified_domain: false,
+  tracking_domain: '',
+  tracking_domain_token: '',
+  tracking_domain_verified: false,
 })
 const timezones = computed(() => timezoneOptions(wsSettings.value.timezone))
 const wsSettingsLoading = ref(false)
 const wsSettingsSaving = ref(false)
+const verifyingDomain = ref(false)
+// The TXT record the operator publishes on the tracking hostname; shown while
+// verification is pending so it can be copy-pasted into the DNS panel.
+const trackingTXTRecord = computed(() =>
+  wsSettings.value.tracking_domain_token
+    ? `posta-tracking=${wsSettings.value.tracking_domain_token}`
+    : ''
+)
 
 // Data Management (GDPR) — scoped to this workspace.
 const gdprEmail = ref('')
@@ -151,20 +164,27 @@ async function fetchWorkspaceSettings() {
   wsSettingsLoading.value = true
   try {
     const res = await withWorkspace(() => settingsApi.getWorkspaceSettings())
-    const s = res.data.data
-    wsSettings.value = {
-      timezone: s.timezone || 'UTC',
-      default_sender_name: s.default_sender_name || '',
-      default_sender_email: s.default_sender_email || '',
-      webhook_retry_count: s.webhook_retry_count,
-      api_key_expiry_days: s.api_key_expiry_days,
-      bounce_auto_suppress: s.bounce_auto_suppress,
-      require_verified_domain: s.require_verified_domain,
-    }
+    applyWorkspaceSettings(res.data.data)
   } catch {
     /* settings fall back to defaults */
   } finally {
     wsSettingsLoading.value = false
+  }
+}
+
+function applyWorkspaceSettings(s: WorkspaceSettings & WorkspaceSettingsTrackingFields) {
+  wsSettings.value = {
+    timezone: s.timezone || 'UTC',
+    default_sender_name: s.default_sender_name || '',
+    default_sender_email: s.default_sender_email || '',
+    webhook_retry_count: s.webhook_retry_count,
+    api_key_expiry_days: s.api_key_expiry_days,
+    bounce_auto_suppress: s.bounce_auto_suppress,
+    require_verified_domain: s.require_verified_domain,
+    tracking_domain: s.tracking_domain || '',
+    tracking_domain_token: s.tracking_domain_token || '',
+    tracking_domain_verified: !!s.tracking_domain_verified,
+    tracking_domain_verified_at: s.tracking_domain_verified_at || null,
   }
 }
 
@@ -173,10 +193,34 @@ async function saveWorkspaceSettings() {
   try {
     await withWorkspace(() => settingsApi.updateWorkspaceSettings(wsSettings.value))
     notify.success('Workspace settings saved')
+    // Re-fetch so a changed tracking hostname shows its fresh token and the
+    // reset (pending) verification state.
+    await fetchWorkspaceSettings()
   } catch (err: any) {
     notify.error(err.response?.data?.error?.message || 'Failed to save workspace settings')
   } finally {
     wsSettingsSaving.value = false
+  }
+}
+
+// RF-F029: ask the backend to re-check the tracking domain's TXT record now.
+// The response carries the updated verification state either way.
+async function verifyTrackingDomain() {
+  verifyingDomain.value = true
+  try {
+    const res = await withWorkspace(() =>
+      settingsApi.updateWorkspaceSettings({ ...wsSettings.value, verify_tracking_domain: true })
+    )
+    applyWorkspaceSettings(res.data.data)
+    if (res.data.data.tracking_domain_verified) {
+      notify.success('Tracking domain verified')
+    } else {
+      notify.error('TXT record not found yet — check DNS propagation and retry')
+    }
+  } catch (err: any) {
+    notify.error(err.response?.data?.error?.message || 'Failed to verify tracking domain')
+  } finally {
+    verifyingDomain.value = false
   }
 }
 
@@ -622,6 +666,55 @@ watch(activeTab, (value) => {
               {{ wsSettingsSaving ? 'Saving...' : 'Save' }}
             </button>
           </template>
+        </div>
+
+        <!-- Custom Tracking Domain (RF-F029) -->
+        <div class="card-body" style="border-top: 1px solid var(--border-primary);">
+          <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px;">Custom Tracking Domain</h4>
+          <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 16px;">
+            Brand the link, open-tracking and web-view URLs of this workspace's emails
+            (<code>/t/*</code>) with your own hostname instead of this instance's domain.
+            Point the hostname at this instance with a CNAME record, publish the TXT
+            record below to prove ownership, then verify. Links keep working on the
+            instance domain until the hostname is verified.
+          </p>
+          <div class="form-group">
+            <label class="form-label">Tracking hostname</label>
+            <input
+              v-model="wsSettings.tracking_domain"
+              class="form-input"
+              placeholder="track.your-brand.com"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <small style="font-size: 12px; color: var(--text-muted); margin-top: 4px; display: block;">
+              Changing the hostname resets verification and mints a new TXT record. Leave empty to use the instance domain.
+            </small>
+          </div>
+          <template v-if="wsSettings.tracking_domain">
+            <div class="form-group">
+              <label class="form-label">
+                Verification status
+                <span :class="['badge', wsSettings.tracking_domain_verified ? 'badge-success' : 'badge-warning']" style="margin-left: 8px;">
+                  {{ wsSettings.tracking_domain_verified ? 'Verified' : 'Pending verification' }}
+                </span>
+              </label>
+              <div v-if="!wsSettings.tracking_domain_verified && trackingTXTRecord" style="margin-bottom: 8px;">
+                <small style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Publish this TXT record on <code>{{ wsSettings.tracking_domain }}</code>:</small>
+                <code style="font-size: 12px;">{{ trackingTXTRecord }}</code>
+              </div>
+              <button
+                class="btn btn-secondary btn-sm"
+                :disabled="verifyingDomain"
+                @click="verifyTrackingDomain"
+              >
+                {{ verifyingDomain ? 'Checking...' : (wsSettings.tracking_domain_verified ? 'Re-verify' : 'Verify') }}
+              </button>
+            </div>
+          </template>
+          <button class="btn btn-primary" :disabled="wsSettingsSaving" @click="saveWorkspaceSettings">
+            {{ wsSettingsSaving ? 'Saving...' : 'Save' }}
+          </button>
         </div>
 
         <div class="card-body" style="border-top: 1px solid var(--border-primary);">

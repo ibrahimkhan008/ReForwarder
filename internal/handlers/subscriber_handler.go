@@ -42,6 +42,9 @@ type SubscriberHandler struct {
 	doiLinks          DOIConfirmLinkGenerator
 	doiFrom           string
 	automationTrigger automation.AutomationTrigger
+	// activityRepo backs the GAP-32 activity timeline and unsubscribe-reason
+	// endpoints; wired via SetActivityRepo, nil leaves them failing closed.
+	activityRepo *repositories.SubscriberActivityRepository
 }
 
 func NewSubscriberHandler(repo *repositories.SubscriberRepository) *SubscriberHandler {
@@ -359,7 +362,7 @@ func (h *SubscriberHandler) BulkImportCSV(c *okapi.Context) error {
 
 	// Parse optional column mapping: {"0":"email","1":"name","2":"custom_fields.company"}
 	mappingStr := c.Request().FormValue("column_mapping")
-	columnMap := map[int]string{0: "email", 1: "name"} // defaults
+	columnMap := map[int]string{0: csvColumnEmail, 1: csvColumnName} // defaults
 	if mappingStr != "" {
 		var raw map[string]string
 		if err := json.Unmarshal([]byte(mappingStr), &raw); err == nil {
@@ -408,11 +411,11 @@ func (h *SubscriberHandler) BulkImportCSV(c *okapi.Context) error {
 			}
 			val := strings.TrimSpace(record[idx])
 			switch field {
-			case "email":
+			case csvColumnEmail:
 				s.Email = strings.ToLower(val)
-			case "name":
+			case csvColumnName:
 				s.Name = val
-			case "status":
+			case SubscriberBulkActionStatus:
 				s.Status = models.SubscriberStatus(val)
 			case "language":
 				s.Language = val

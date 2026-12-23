@@ -21,14 +21,17 @@ package tracking
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/goposta/posta/internal/models"
@@ -50,15 +53,156 @@ type Service struct {
 	// redirect. It defaults to repo.FindOrCreateLink and is a field only so
 	// tests can stub persistence without a database.
 	findOrCreateLink func(campaignID uint, originalURL, hash string) (*models.TrackedLink, error)
+
+	// RF-F029 per-workspace custom tracking domains. The URL builders below
+	// receive message/campaign/email identifiers, not workspaces, so the
+	// owning workspace is resolved first (workspaceIDOf / workspaceIDOfMail)
+	// and then the workspace's verified tracking-domain base URL, if any
+	// (trackingDomain). All three are wired to the tracking repository in
+	// NewService and are nil when there is no repository — every nil or failed
+	// resolution falls back to the instance base URL, so a lookup problem can
+	// never break a send and the historic behavior is exactly preserved.
+	workspaceIDOf     func(kind scopeKind, id uint) uint
+	workspaceIDOfMail func(emailUUID string) uint
+	trackingDomain    func(workspaceID uint) string
+
+	// baseCache memoizes "kind:id" → resolved base URL for cacheTTL so a batch
+	// send resolves the workspace (and its tracking domain) once per message,
+	// not once per URL. cacheTTL <= 0 (tests) disables the cache.
+	mu        sync.Mutex
+	baseCache map[string]baseCacheEntry
+	cacheTTL  time.Duration
+}
+
+// scopeKind classifies which table a URL builder's identifier addresses, so
+// the workspace behind it can be resolved for the per-workspace tracking
+// domain (RF-F029).
+type scopeKind string
+
+const (
+	scopeCampaign  scopeKind = "campaign"   // campaigns.id
+	scopeMessage   scopeKind = "message"    // campaign_messages.id
+	scopeEmailID   scopeKind = "email-id"   // emails.id
+	scopeEmailUUID scopeKind = "email-uuid" // emails.uuid
+	scopeList      scopeKind = "list"       // subscriber_lists.id
+)
+
+const (
+	// baseURLCacheTTL bounds how long a resolved workspace base URL is reused.
+	// Verifying (or un-verifying) a tracking domain therefore takes up to this
+	// long to affect newly generated URLs — documented in
+	// docs/docs/operations/tracking-domains.md.
+	baseURLCacheTTL = 2 * time.Minute
+	// baseURLCacheMaxKeys bounds the cache; one batch send contributes a
+	// handful of keys per message. On overflow the map is dropped wholesale —
+	// correctness is unaffected, the next lookups just re-query.
+	baseURLCacheMaxKeys = 10000
+)
+
+type baseCacheEntry struct {
+	base    string
+	expires time.Time
 }
 
 func NewService(repo *repositories.TrackingRepository, baseURL string, hmacKey []byte) *Service {
-	return &Service{
+	s := &Service{
 		repo:             repo,
 		baseURL:          strings.TrimRight(baseURL, "/"),
 		hmacKey:          hmacKey,
 		findOrCreateLink: repo.FindOrCreateLink,
+		baseCache:        make(map[string]baseCacheEntry),
+		cacheTTL:         baseURLCacheTTL,
 	}
+	if repo != nil {
+		s.workspaceIDOf = func(kind scopeKind, id uint) uint {
+			switch kind {
+			case scopeCampaign:
+				return repo.WorkspaceIDByCampaignID(id)
+			case scopeMessage:
+				return repo.WorkspaceIDByMessageID(id)
+			case scopeEmailID:
+				return repo.WorkspaceIDByEmailID(id)
+			case scopeList:
+				return repo.WorkspaceIDByListID(id)
+			}
+			return 0
+		}
+		s.workspaceIDOfMail = repo.WorkspaceIDByEmailUUID
+		s.trackingDomain = repo.TrackingDomainBaseURL
+	}
+	return s
+}
+
+// baseURLForResource resolves the base URL for the workspace owning the given
+// resource: the workspace's verified custom tracking domain when it has one,
+// the instance base URL otherwise (RF-F029). The resolution result is cached.
+func (s *Service) baseURLForResource(kind scopeKind, id uint) string {
+	key := string(kind) + ":" + strconv.FormatUint(uint64(id), 10)
+	if base, ok := s.cachedBase(key); ok {
+		return base
+	}
+	wsID := uint(0)
+	if s.workspaceIDOf != nil {
+		wsID = s.workspaceIDOf(kind, id)
+	}
+	base := s.baseURLForWorkspace(wsID)
+	s.storeBase(key, base)
+	return base
+}
+
+// baseURLForEmailUUID is baseURLForResource for identifiers that are opaque
+// email UUIDs rather than numeric ids.
+func (s *Service) baseURLForEmailUUID(emailUUID string) string {
+	key := string(scopeEmailUUID) + ":" + emailUUID
+	if base, ok := s.cachedBase(key); ok {
+		return base
+	}
+	wsID := uint(0)
+	if s.workspaceIDOfMail != nil {
+		wsID = s.workspaceIDOfMail(emailUUID)
+	}
+	base := s.baseURLForWorkspace(wsID)
+	s.storeBase(key, base)
+	return base
+}
+
+// baseURLForWorkspace maps a workspace to its URL base: the verified custom
+// tracking domain (https is assumed — the reverse proxy terminates TLS for the
+// tracking hostname) or the instance base URL. workspaceID 0 means "unknown"
+// and always falls back.
+func (s *Service) baseURLForWorkspace(workspaceID uint) string {
+	if workspaceID == 0 || s.trackingDomain == nil {
+		return s.baseURL
+	}
+	if custom := s.trackingDomain(workspaceID); custom != "" {
+		return custom
+	}
+	return s.baseURL
+}
+
+func (s *Service) cachedBase(key string) (string, bool) {
+	if s.cacheTTL <= 0 {
+		return "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.baseCache[key]
+	if !ok || time.Now().After(entry.expires) {
+		return "", false
+	}
+	return entry.base, true
+}
+
+func (s *Service) storeBase(key, base string) {
+	if s.cacheTTL <= 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.baseCache) >= baseURLCacheMaxKeys {
+		s.baseCache = make(map[string]baseCacheEntry)
+	}
+	s.baseCache[key] = baseCacheEntry{base: base, expires: time.Now().Add(s.cacheTTL)}
 }
 
 // (?i) makes the href match case-insensitive so HREF="…" still matches.
@@ -86,12 +230,14 @@ func ContainsTracking(html string) bool {
 // sent with click tracking disabled never call this, so their original URLs
 // are preserved byte-for-byte.
 func (s *Service) RewriteLinksForClicks(html string, campaignID uint, messageID uint) string {
-	return s.rewriteLinks(html, func(originalURL string) (string, bool) {
+	// The base URL varies per workspace (RF-F029); the signed tokens do not.
+	base := s.baseURLForResource(scopeCampaign, campaignID)
+	return s.rewriteLinks(html, base, func(originalURL string) (string, bool) {
 		hash := hashLink(campaignID, originalURL)
 		if _, err := s.findOrCreateLink(campaignID, originalURL, hash); err != nil {
 			return "", false
 		}
-		return s.ClickURL(messageID, hash), true
+		return s.clickURLWithBase(base, messageID, hash), true
 	})
 }
 
@@ -107,8 +253,9 @@ func (s *Service) ProcessHTMLEmail(html, emailUUID string) string {
 // redirect URLs keyed on the email UUID. Our own /t/ system links and
 // non-http schemes are left untouched.
 func (s *Service) RewriteLinksForClicksEmail(html, emailUUID string) string {
-	return s.rewriteLinks(html, func(originalURL string) (string, bool) {
-		trackedURL, err := s.ClickURLEmail(emailUUID, originalURL)
+	base := s.baseURLForEmailUUID(emailUUID)
+	return s.rewriteLinks(html, base, func(originalURL string) (string, bool) {
+		trackedURL, err := s.clickURLEmailWithBase(base, emailUUID, originalURL)
 		if err != nil {
 			return "", false
 		}
@@ -119,13 +266,16 @@ func (s *Service) RewriteLinksForClicksEmail(html, emailUUID string) string {
 // rewriteLinks applies build to every http(s) href in html and swaps it for
 // the returned tracked URL. URLs that already point at our own tracking
 // endpoints and non-http schemes are skipped; when build reports failure the
-// original URL is preserved byte-for-byte.
-func (s *Service) rewriteLinks(html string, build func(originalURL string) (string, bool)) string {
+// original URL is preserved byte-for-byte. baseURL is the resolved base of
+// the workspace the content belongs to (RF-F029) — its /t/ prefix and the
+// instance one are both treated as "already tracked".
+func (s *Service) rewriteLinks(html, baseURL string, build func(originalURL string) (string, bool)) string {
 	if html == "" {
 		return html
 	}
 
-	trackingPrefix := s.baseURL + "/t/"
+	instancePrefix := s.baseURL + "/t/"
+	trackingPrefix := baseURL + "/t/"
 
 	return linkRegex.ReplaceAllStringFunc(html, func(match string) string {
 		sub := linkRegex.FindStringSubmatch(match)
@@ -136,8 +286,11 @@ func (s *Service) rewriteLinks(html string, build func(originalURL string) (stri
 
 		// Skip URLs that are already our own tracking endpoints. The previous
 		// `Contains("/t/")` check accidentally skipped any legitimate link
-		// whose path segment contained "/t/" (e.g. blog posts).
-		if strings.HasPrefix(originalURL, trackingPrefix) {
+		// whose path segment contained "/t/" (e.g. blog posts). Both the
+		// workspace's base and the instance base count, so content tracked
+		// before a tracking-domain switch is never double-wrapped.
+		if strings.HasPrefix(originalURL, trackingPrefix) ||
+			strings.HasPrefix(originalURL, instancePrefix) {
 			return match
 		}
 		// Skip non-http schemes that slipped through the regex bound (defense-in-depth).
@@ -170,14 +323,16 @@ func (s *Service) InjectOpenPixel(html string, messageID uint) string {
 	return html + pixel
 }
 
-// OpenURL builds a signed open-tracking pixel URL.
+// OpenURL builds a signed open-tracking pixel URL. The base URL is the
+// workspace's (RF-F029); the signature covers the message id only, never the
+// base, so tokens are identical regardless of which domain serves them.
 func (s *Service) OpenURL(messageID uint) string {
-	return fmt.Sprintf("%s/t/o/%d.gif?sig=%s", s.baseURL, messageID, s.signOpen(messageID))
+	return s.openURLWithBase(s.baseURLForResource(scopeMessage, messageID), messageID)
 }
 
 // ClickURL builds a signed click-tracking redirect URL.
 func (s *Service) ClickURL(messageID uint, hash string) string {
-	return fmt.Sprintf("%s/t/c/%d/%s?sig=%s", s.baseURL, messageID, hash, s.signClick(messageID, hash))
+	return s.clickURLWithBase(s.baseURLForResource(scopeMessage, messageID), messageID, hash)
 }
 
 // OpenURLEmail builds a signed open-tracking pixel URL keyed on the email
@@ -188,7 +343,7 @@ func (s *Service) OpenURLEmail(emailUUID string) (string, error) {
 	if emailUUID == "" {
 		return "", errors.New("email UUID is required")
 	}
-	return fmt.Sprintf("%s/t/o/%s.gif?sig=%s", s.baseURL, emailUUID, s.signOpenEmail(emailUUID)), nil
+	return s.openURLEmailWithBase(s.baseURLForEmailUUID(emailUUID), emailUUID)
 }
 
 // ClickURLEmail builds a signed click-tracking redirect URL keyed on the email
@@ -201,11 +356,7 @@ func (s *Service) ClickURLEmail(emailUUID, originalURL string) (string, error) {
 	if originalURL == "" {
 		return "", errors.New("destination URL is required")
 	}
-	hash := hashLink(0, originalURL)
-	if _, err := s.findOrCreateLink(0, originalURL, hash); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%s/t/c/%s/%s?sig=%s", s.baseURL, emailUUID, hash, s.signClickEmail(emailUUID, hash)), nil
+	return s.clickURLEmailWithBase(s.baseURLForEmailUUID(emailUUID), emailUUID, originalURL)
 }
 
 // InjectOpenPixelEmail injects the open-tracking pixel before </body> with a
@@ -215,7 +366,7 @@ func (s *Service) InjectOpenPixelEmail(html, emailUUID string) string {
 		return html
 	}
 
-	pixelURL, err := s.OpenURLEmail(emailUUID)
+	pixelURL, err := s.openURLEmailWithBase(s.baseURLForEmailUUID(emailUUID), emailUUID)
 	if err != nil {
 		return html
 	}
@@ -224,6 +375,41 @@ func (s *Service) InjectOpenPixelEmail(html, emailUUID string) string {
 		return strings.Replace(html, "</body>", pixel+"</body>", 1)
 	}
 	return html + pixel
+}
+
+// openURLWithBase / clickURLWithBase / openURLEmailWithBase /
+// clickURLEmailWithBase build the /t/* URLs against an explicit base URL —
+// the instance domain or the workspace's verified tracking domain (RF-F029).
+// The signed token in each URL is computed exactly as before, so it is
+// byte-identical no matter which base the URL carries.
+
+func (s *Service) openURLWithBase(baseURL string, messageID uint) string {
+	return fmt.Sprintf("%s/t/o/%d.gif?sig=%s", baseURL, messageID, s.signOpen(messageID))
+}
+
+func (s *Service) clickURLWithBase(baseURL string, messageID uint, hash string) string {
+	return fmt.Sprintf("%s/t/c/%d/%s?sig=%s", baseURL, messageID, hash, s.signClick(messageID, hash))
+}
+
+func (s *Service) openURLEmailWithBase(baseURL, emailUUID string) (string, error) {
+	if emailUUID == "" {
+		return "", errors.New("email UUID is required")
+	}
+	return fmt.Sprintf("%s/t/o/%s.gif?sig=%s", baseURL, emailUUID, s.signOpenEmail(emailUUID)), nil
+}
+
+func (s *Service) clickURLEmailWithBase(baseURL, emailUUID, originalURL string) (string, error) {
+	if emailUUID == "" {
+		return "", errors.New("email UUID is required")
+	}
+	if originalURL == "" {
+		return "", errors.New("destination URL is required")
+	}
+	hash := hashLink(0, originalURL)
+	if _, err := s.findOrCreateLink(0, originalURL, hash); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s/t/c/%s/%s?sig=%s", baseURL, emailUUID, hash, s.signClickEmail(emailUUID, hash)), nil
 }
 
 // VerifyOpenEmailSig checks an email-keyed open-tracking signature.
@@ -307,7 +493,7 @@ func (s *Service) VerifyUnsubscribeToken(token string) (uint, error) {
 
 // UnsubscribeURL generates the unsubscribe URL for a campaign message.
 func (s *Service) UnsubscribeURL(messageID uint) string {
-	return fmt.Sprintf("%s/t/u/%s", s.baseURL, s.SignUnsubscribeToken(messageID))
+	return fmt.Sprintf("%s/t/u/%s", s.baseURLForResource(scopeMessage, messageID), s.SignUnsubscribeToken(messageID))
 }
 
 // SignTxUnsubscribeToken creates an HMAC-signed token encoding a transactional
@@ -351,7 +537,7 @@ func (s *Service) VerifyTxUnsubscribeToken(token string) (uint, error) {
 // TxUnsubscribeURL returns the public one-click unsubscribe URL for a
 // transactional email. Suitable for RFC 8058 List-Unsubscribe-Post headers.
 func (s *Service) TxUnsubscribeURL(emailID uint) string {
-	return fmt.Sprintf("%s/t/u/tx/%s", s.baseURL, s.SignTxUnsubscribeToken(emailID))
+	return fmt.Sprintf("%s/t/u/tx/%s", s.baseURLForResource(scopeEmailID, emailID), s.SignTxUnsubscribeToken(emailID))
 }
 
 // SignWebViewToken creates an HMAC-signed token for the hosted "view in browser"
@@ -410,7 +596,7 @@ func (s *Service) WebViewURL(emailUUID string) string {
 	if emailUUID == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s/t/v/%s", s.baseURL, s.SignWebViewToken(emailUUID, defaultWebViewTTL))
+	return fmt.Sprintf("%s/t/v/%s", s.baseURLForEmailUUID(emailUUID), s.SignWebViewToken(emailUUID, defaultWebViewTTL))
 }
 
 // defaultDOIConfirmTTL bounds how long a double-opt-in confirmation link
@@ -479,7 +665,7 @@ func (s *Service) VerifyDOIConfirmToken(token string) (listID, subscriberID uint
 // (list, subscriber) membership (RF-F075). The path is /t/confirm/, distinct
 // from the click-tracking /t/c/ prefix.
 func (s *Service) DOIConfirmURL(listID, subscriberID uint) string {
-	return fmt.Sprintf("%s/t/confirm/%s", s.baseURL, s.SignDOIConfirmToken(listID, subscriberID, defaultDOIConfirmTTL))
+	return fmt.Sprintf("%s/t/confirm/%s", s.baseURLForResource(scopeList, listID), s.SignDOIConfirmToken(listID, subscriberID, defaultDOIConfirmTTL))
 }
 
 // hashLink generates a deterministic hash for a campaign + URL combination.
@@ -487,4 +673,144 @@ func hashLink(campaignID uint, url string) string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "%d:%s", campaignID, url)
 	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// RF-F029 per-workspace custom tracking domains: hostname normalization, the
+// TXT ownership record, and the verification state machine that the workspace
+// settings handler drives. The scheme mirrors sender-domain ownership
+// verification (internal/services/domain/verifier.go checks a
+// "posta-verification=" TXT record); a tracking hostname carries its own
+// "posta-tracking=" record so the two purposes stay distinguishable.
+
+// trackingDomainTXTPrefix is the TXT record value prefix proving control of a
+// custom tracking hostname.
+const trackingDomainTXTPrefix = "posta-tracking="
+
+// trackingDomainRe matches a plain hostname (RFC 1123 labels) with at least
+// one dot — the shape a CNAME-able tracking hostname must have.
+var trackingDomainRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// TrackingDomainTXTRecord returns the DNS TXT record value the workspace must
+// publish on the tracking hostname for verification to succeed.
+func TrackingDomainTXTRecord(token string) string {
+	return trackingDomainTXTPrefix + token
+}
+
+// GenerateTrackingDomainToken mints the random per-workspace token published
+// in the tracking-domain TXT record. 128 bits of entropy rendered as 32 hex
+// characters, the same shape as the sender-domain verification tokens.
+func GenerateTrackingDomainToken() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		// The caller stores the returned token; an empty token would make the
+		// record impossible to satisfy, so a failure must surface as an error
+		// at the settings boundary instead. In practice crypto/rand never
+		// fails on a healthy system; panic rather than persist a dead record.
+		panic("tracking: generating domain token: " + err.Error())
+	}
+	return hex.EncodeToString(b)
+}
+
+// TestLookupTXT, when non-nil, replaces the DNS TXT lookup used to confirm
+// tracking-domain ownership (seam for tests; mirrors email.TestLookupTXT).
+var TestLookupTXT func(host string) ([]string, error)
+
+// lookupTXTRecords resolves through TestLookupTXT when installed.
+func lookupTXTRecords(host string) ([]string, error) {
+	if TestLookupTXT != nil {
+		return TestLookupTXT(host)
+	}
+	return net.LookupTXT(host)
+}
+
+// VerifyTrackingDomain reports whether the hostname's DNS TXT records carry
+// the expected token. Matching is exact after trimming surrounding whitespace,
+// the same tolerance the sender-domain verifier applies.
+func VerifyTrackingDomain(host, token string) bool {
+	if host == "" || token == "" {
+		return false
+	}
+	records, err := lookupTXTRecords(host)
+	if err != nil {
+		return false
+	}
+	expected := TrackingDomainTXTRecord(token)
+	for _, txt := range records {
+		if strings.TrimSpace(txt) == expected {
+			return true
+		}
+	}
+	return false
+}
+
+// NormalizeTrackingDomain canonicalizes a user-supplied tracking hostname:
+// surrounding space, an optional scheme, a trailing dot or slash, and any
+// path are stripped, and the result is lowercased. Ports and anything else
+// that cannot be a CNAME target are rejected. Returns "" for invalid input.
+func NormalizeTrackingDomain(raw string) string {
+	host := strings.ToLower(strings.TrimSpace(raw))
+	host = strings.TrimPrefix(host, "http://")
+	host = strings.TrimPrefix(host, "https://")
+	if i := strings.IndexAny(host, "/?#"); i >= 0 {
+		host = host[:i]
+	}
+	host = strings.TrimSuffix(host, ".")
+	if strings.Contains(host, ":") { // port or junk — tracking hosts are https-only
+		return ""
+	}
+	if !trackingDomainRe.MatchString(host) {
+		return ""
+	}
+	return host
+}
+
+// ApplyTrackingDomainSetting stores a workspace's custom tracking domain on
+// the settings row (RF-F029). The hostname is normalized; setting a new or
+// changed hostname mints a fresh verification token and resets verification —
+// the hostname is stored but stays unused for /t/* URLs until the verify
+// action succeeds. Re-saving the already-stored hostname is a no-op so an
+// unrelated settings save cannot reset a verified domain. Clearing the
+// hostname clears the token and the verification state. An invalid hostname
+// is rejected without mutating the row.
+func ApplyTrackingDomainSetting(setting *models.WorkspaceSetting, raw string) error {
+	if setting == nil {
+		return errors.New("settings row is required")
+	}
+	host := NormalizeTrackingDomain(raw)
+	if raw != "" && host == "" {
+		return errors.New("invalid tracking domain hostname")
+	}
+	if host == setting.TrackingDomain {
+		// Unchanged (including clearing an already-empty domain) — keep the
+		// existing token and verification state untouched.
+		return nil
+	}
+	setting.TrackingDomain = host
+	if host == "" {
+		setting.TrackingDomainToken = ""
+		setting.TrackingDomainVerified = false
+		setting.TrackingDomainVerifiedAt = nil
+		return nil
+	}
+	setting.TrackingDomainToken = GenerateTrackingDomainToken()
+	setting.TrackingDomainVerified = false
+	setting.TrackingDomainVerifiedAt = nil
+	return nil
+}
+
+// VerifyTrackingDomainSetting re-checks the stored hostname's TXT records
+// against the stored token (the settings UI "Verify" action) and flips the
+// row to verified on success. It reports whether the row is verified after
+// the check; the caller persists the row.
+func VerifyTrackingDomainSetting(setting *models.WorkspaceSetting) bool {
+	if setting == nil || setting.TrackingDomain == "" || setting.TrackingDomainToken == "" {
+		return false
+	}
+	if !VerifyTrackingDomain(setting.TrackingDomain, setting.TrackingDomainToken) {
+		return false
+	}
+	now := time.Now()
+	setting.TrackingDomainVerified = true
+	setting.TrackingDomainVerifiedAt = &now
+	return true
 }

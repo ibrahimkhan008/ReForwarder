@@ -127,6 +127,29 @@ func redactEmails(emails []models.Email) {
 	}
 }
 
+// maxIdempotencyKeyLength bounds the caller-supplied Idempotency-Key header
+// (GAP-05): roomy enough for UUIDs and content-addressed digests, tight
+// enough to keep the indexed emails.idempotency_key column (varchar(255))
+// honest.
+const maxIdempotencyKeyLength = 255
+
+// idempotencyKeyHeader extracts and validates the caller-supplied
+// Idempotency-Key request header (GAP-05): trimmed, case-sensitive, at most
+// 255 characters. An absent or whitespace-only header yields "" — no dedup
+// key, the pre-GAP-05 behavior. An over-length key is refused with the
+// standard error envelope rather than silently truncated (a truncated key
+// would replay the wrong email).
+func idempotencyKeyHeader(c *okapi.Context) (string, error) {
+	key := strings.TrimSpace(c.Request().Header.Get("Idempotency-Key"))
+	if key == "" {
+		return "", nil
+	}
+	if len(key) > maxIdempotencyKeyLength {
+		return "", fmt.Errorf("Idempotency-Key header exceeds %d characters", maxIdempotencyKeyLength)
+	}
+	return key, nil
+}
+
 func (h *EmailHandler) Send(c *okapi.Context, req *SendEmailRequest) error {
 	if err := requireEdit(c); err != nil {
 		return c.AbortForbidden("insufficient workspace permissions", err)
@@ -138,6 +161,12 @@ func (h *EmailHandler) Send(c *okapi.Context, req *SendEmailRequest) error {
 	if req.DryRun {
 		return h.handleDryRun(c, userID, scope.WorkspaceID, userEmail, req)
 	}
+
+	idemKey, err := idempotencyKeyHeader(c)
+	if err != nil {
+		return c.AbortBadRequest(err.Error())
+	}
+	req.Body.IdempotencyKey = idemKey
 
 	apiKeyID := c.GetInt("api_key_id")
 	resp, err := h.service.Send(c.Request().Context(), uint(userID), uint(apiKeyID), scope.WorkspaceID, userEmail, &req.Body)
@@ -210,6 +239,12 @@ func (h *EmailHandler) SendWithTemplate(c *okapi.Context, req *SendTemplateEmail
 		return ok(c, resp)
 	}
 
+	idemKey, err := idempotencyKeyHeader(c)
+	if err != nil {
+		return c.AbortBadRequest(err.Error())
+	}
+	req.Body.IdempotencyKey = idemKey
+
 	apiKeyID := c.GetInt("api_key_id")
 	resp, err := h.service.SendWithTemplate(c.Request().Context(), uint(userID), uint(apiKeyID), scope.WorkspaceID, userEmail, &req.Body)
 	if err != nil {
@@ -238,6 +273,11 @@ func (h *EmailHandler) SendWithTemplate(c *okapi.Context, req *SendTemplateEmail
 }
 
 func (h *EmailHandler) SendBatch(c *okapi.Context, req *SendBatchEmailRequest) error {
+	// Note: the Idempotency-Key header (GAP-05) is deliberately not consumed
+	// here. One key cannot dedupe a fan-out of per-recipient emails — the
+	// first recipient's row would claim the key and every later recipient
+	// would replay it. The header dedupes /emails/send and
+	// /emails/send-template only.
 	if err := requireEdit(c); err != nil {
 		return c.AbortForbidden("insufficient workspace permissions", err)
 	}

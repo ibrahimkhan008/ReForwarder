@@ -85,6 +85,88 @@ func (r *TrackingRepository) CreateEvent(event *models.TrackingEvent) error {
 	return r.db.Create(event).Error
 }
 
+// RF-F029 per-workspace custom tracking domains. The URL builders on the
+// tracking service receive message/campaign/email/list identifiers, not
+// workspaces, so the workspace — and through it the workspace's verified
+// tracking domain — is resolved here. Every lookup below is fail-open: an
+// unknown identifier or a query error yields 0/"" and the caller falls back
+// to the instance base URL. A DNS/database hiccup must never break a send.
+
+// TrackingDomainBaseURL returns the https base URL of the workspace's verified
+// custom tracking domain (RF-F029), or "" when the workspace has none or it is
+// not verified yet. The verified flag is part of the WHERE clause, so an
+// unverified hostname is never returned and never used for /t/* URLs.
+func (r *TrackingRepository) TrackingDomainBaseURL(workspaceID uint) string {
+	var row models.WorkspaceSetting
+	err := r.db.Select("tracking_domain").
+		Where("workspace_id = ? AND tracking_domain <> '' AND tracking_domain_verified", workspaceID).
+		First(&row).Error
+	if err != nil || row.TrackingDomain == "" {
+		return ""
+	}
+	return "https://" + row.TrackingDomain
+}
+
+// WorkspaceIDByCampaignID returns the workspace a campaign belongs to.
+func (r *TrackingRepository) WorkspaceIDByCampaignID(campaignID uint) uint {
+	var row struct{ WorkspaceID *uint }
+	if err := r.db.Table("campaigns").Select("workspace_id").
+		Where("id = ?", campaignID).Scan(&row).Error; err != nil {
+		return 0
+	}
+	return derefWorkspaceID(row.WorkspaceID)
+}
+
+// WorkspaceIDByMessageID returns the workspace a campaign message belongs to
+// (campaign_messages carries no workspace column; the campaign does).
+func (r *TrackingRepository) WorkspaceIDByMessageID(messageID uint) uint {
+	var row struct{ WorkspaceID *uint }
+	if err := r.db.Table("campaigns").Select("campaigns.workspace_id").
+		Joins("JOIN campaign_messages ON campaign_messages.campaign_id = campaigns.id").
+		Where("campaign_messages.id = ?", messageID).Scan(&row).Error; err != nil {
+		return 0
+	}
+	return derefWorkspaceID(row.WorkspaceID)
+}
+
+// WorkspaceIDByEmailID returns the workspace a sent email belongs to.
+func (r *TrackingRepository) WorkspaceIDByEmailID(emailID uint) uint {
+	var row struct{ WorkspaceID *uint }
+	if err := r.db.Table("emails").Select("workspace_id").
+		Where("id = ?", emailID).Scan(&row).Error; err != nil {
+		return 0
+	}
+	return derefWorkspaceID(row.WorkspaceID)
+}
+
+// WorkspaceIDByEmailUUID returns the workspace a sent email belongs to, keyed
+// by the opaque UUID the email-keyed /t/* URLs carry.
+func (r *TrackingRepository) WorkspaceIDByEmailUUID(emailUUID string) uint {
+	var row struct{ WorkspaceID *uint }
+	if err := r.db.Table("emails").Select("workspace_id").
+		Where("uuid = ?", emailUUID).Scan(&row).Error; err != nil {
+		return 0
+	}
+	return derefWorkspaceID(row.WorkspaceID)
+}
+
+// WorkspaceIDByListID returns the workspace a subscriber list belongs to.
+func (r *TrackingRepository) WorkspaceIDByListID(listID uint) uint {
+	var row struct{ WorkspaceID *uint }
+	if err := r.db.Table("subscriber_lists").Select("workspace_id").
+		Where("id = ?", listID).Scan(&row).Error; err != nil {
+		return 0
+	}
+	return derefWorkspaceID(row.WorkspaceID)
+}
+
+func derefWorkspaceID(id *uint) uint {
+	if id == nil {
+		return 0
+	}
+	return *id
+}
+
 // HasEvent checks if an event of this type already exists for a campaign message (deduplication).
 func (r *TrackingRepository) HasEvent(campaignMessageID uint, eventType models.TrackingEventType) bool {
 	var count int64

@@ -33,6 +33,7 @@ import (
 
 	"github.com/goposta/posta/internal/models"
 	"github.com/goposta/posta/internal/services/automation"
+	"github.com/goposta/posta/internal/services/email"
 	"github.com/goposta/posta/internal/services/emailhistory"
 	"github.com/goposta/posta/internal/services/tracking"
 	"github.com/goposta/posta/internal/services/webhook"
@@ -57,6 +58,11 @@ type TrackingHandler struct {
 	dispatcher        *webhook.Dispatcher
 	recorder          *emailhistory.Recorder
 	automationTrigger automation.AutomationTrigger
+	// doiMailer/doiLinks/doiFrom power the preference center's opt-in on
+	// double-opt-in lists (RF-F073); see SetDOIConfirmation.
+	doiMailer email.DOIConfirmationSender
+	doiLinks  DOIConfirmLinkGenerator
+	doiFrom   string
 }
 
 func NewTrackingHandler(
@@ -226,13 +232,24 @@ func (h *TrackingHandler) UnsubscribePage(c *okapi.Context, req *TrackingUnsubsc
 	}
 
 	return trackingHTMLView(c, http.StatusOK, "unsubscribe", unsubData{
-		Title:       "Unsubscribe",
-		Heading:     "Unsubscribe from this list?",
-		Message:     "You're about to stop receiving these emails at:",
-		Recipient:   sub.Email,
-		ButtonLabel: "Confirm unsubscribe",
-		Fine:        "Other lists you're subscribed to won't be affected.",
+		Title:          "Unsubscribe",
+		Heading:        "Unsubscribe from this list?",
+		Message:        "You're about to stop receiving these emails at:",
+		Recipient:      sub.Email,
+		ButtonLabel:    "Confirm unsubscribe",
+		Fine:           "Other lists you're subscribed to won't be affected.",
+		PreferencesURL: h.preferencesURLFor(sub.ID),
 	})
+}
+
+// preferencesURLFor mints the hosted preference-center link for one
+// recipient (RF-F073); an unwired tracking service yields "" and the
+// unsubscribe page simply renders without the link.
+func (h *TrackingHandler) preferencesURLFor(subscriberID uint) string {
+	if h.trackingService == nil {
+		return ""
+	}
+	return h.trackingService.PreferencesURL(subscriberID)
 }
 
 // TxUnsubscribePage renders a confirmation page for a transactional one-click
@@ -251,13 +268,23 @@ func (h *TrackingHandler) TxUnsubscribePage(c *okapi.Context, req *TrackingUnsub
 	if len(em.Recipients) > 0 {
 		shown = em.Recipients[0]
 	}
+	// The transactional link carries the address, not a contact id; the
+	// preference-center link is only offered when the address resolves to a
+	// contact in the email's scope (best-effort, like notifyUnsubscribed).
+	preferencesURL := ""
+	if h.subRepo != nil && shown != "" {
+		if sub, err := h.subRepo.FindByEmail(repositories.ResourceScope{UserID: em.UserID, WorkspaceID: em.WorkspaceID}, shown); err == nil && sub != nil {
+			preferencesURL = h.preferencesURLFor(sub.ID)
+		}
+	}
 	return trackingHTMLView(c, http.StatusOK, "unsubscribe", unsubData{
-		Title:       "Unsubscribe",
-		Heading:     "Unsubscribe from these emails?",
-		Message:     "You're about to stop receiving this type of email at:",
-		Recipient:   shown,
-		ButtonLabel: "Confirm unsubscribe",
-		Fine:        "You'll still receive other essential messages from the sender.",
+		Title:          "Unsubscribe",
+		Heading:        "Unsubscribe from these emails?",
+		Message:        "You're about to stop receiving this type of email at:",
+		Recipient:      shown,
+		ButtonLabel:    "Confirm unsubscribe",
+		Fine:           "You'll still receive other essential messages from the sender.",
+		PreferencesURL: preferencesURL,
 	})
 }
 

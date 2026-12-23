@@ -180,6 +180,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'operations/deployment',
         'operations/redis-ha',
+        'operations/tracking-domains',
       ],
     },
     {
