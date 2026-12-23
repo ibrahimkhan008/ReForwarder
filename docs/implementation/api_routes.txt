@@ -51,6 +51,7 @@ DELETE /api/v1/workspaces/current/domains/{id}/transport-policies/{pid}
 DELETE /api/v1/workspaces/current/forms/{id}
 DELETE /api/v1/workspaces/current/inbound-emails/{id}
 DELETE /api/v1/workspaces/current/inbound-quarantine/{id}
+DELETE /api/v1/workspaces/current/inbound-routes/{id}
 DELETE /api/v1/workspaces/current/inbound/forward-targets/{id}
 DELETE /api/v1/workspaces/current/invitations/{invitation_id}
 DELETE /api/v1/workspaces/current/ip-pools/{poolId}
@@ -209,6 +210,7 @@ GET    /api/v1/workspaces/current/inbound-emails/{id}
 GET    /api/v1/workspaces/current/inbound-emails/{id}/attachments/{idx}
 GET    /api/v1/workspaces/current/inbound-emails/{id}/raw
 GET    /api/v1/workspaces/current/inbound-quarantine
+GET    /api/v1/workspaces/current/inbound-routes
 GET    /api/v1/workspaces/current/inbound-stream
 GET    /api/v1/workspaces/current/inbound/forward-targets
 GET    /api/v1/workspaces/current/invitations
@@ -393,6 +395,7 @@ POST   /api/v1/workspaces/current/campaigns/{id}/cancel
 POST   /api/v1/workspaces/current/campaigns/{id}/duplicate
 POST   /api/v1/workspaces/current/campaigns/{id}/pause
 POST   /api/v1/workspaces/current/campaigns/{id}/resume
+POST   /api/v1/workspaces/current/campaigns/{id}/retry-failed
 POST   /api/v1/workspaces/current/campaigns/{id}/send
 POST   /api/v1/workspaces/current/data/import
 POST   /api/v1/workspaces/current/domains
@@ -416,6 +419,7 @@ POST   /api/v1/workspaces/current/gdpr/delete-email-logs
 POST   /api/v1/workspaces/current/gdpr/delete-messages
 POST   /api/v1/workspaces/current/inbound-emails/{id}/retry
 POST   /api/v1/workspaces/current/inbound-quarantine/{id}/release
+POST   /api/v1/workspaces/current/inbound-routes
 POST   /api/v1/workspaces/current/inbound/forward-targets
 POST   /api/v1/workspaces/current/invitations
 POST   /api/v1/workspaces/current/ip-pools
@@ -485,6 +489,7 @@ PUT    /api/v1/workspaces/current/campaigns/{id}
 PUT    /api/v1/workspaces/current/domains/{id}/pool
 PUT    /api/v1/workspaces/current/domains/{id}/warmup
 PUT    /api/v1/workspaces/current/forms/{id}
+PUT    /api/v1/workspaces/current/inbound-routes/{id}
 PUT    /api/v1/workspaces/current/languages/{id}
 PUT    /api/v1/workspaces/current/localizations/{localizationId}
 PUT    /api/v1/workspaces/current/members/{member_id}

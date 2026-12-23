@@ -39,9 +39,8 @@ export interface InboundRouteListParams {
 // durably persisted. First-match-wins by priority; a recipient that matches
 // no rule and no catch-all is rejected.
 //
-// NOTE (integration): the rules CRUD handler is landing in parallel; this
-// client targets the workspace-scoped resource convention every other
-// collection in this API follows (list/create/PUT update/DELETE under
+// NOTE: the client targets the workspace-scoped resource convention every
+// other collection in this API follows (list/create/PUT update/DELETE under
 // /workspaces/current/<resource>, dto envelope + PageableResponse).
 export const inboundRoutesApi = {
   list(params: InboundRouteListParams = {}) {

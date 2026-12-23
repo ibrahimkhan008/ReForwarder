@@ -191,17 +191,19 @@ type routerHandlers struct {
 	inbound              *handlers.InboundHandler
 	inboundQuarantine    *handlers.InboundQuarantineHandler
 	inboundForwardTarget *handlers.InboundForwardTargetHandler
-	smtpCredential       *handlers.SMTPCredentialHandler
-	verify               *handlers.VerifyHandler
-	form                 *handlers.FormHandler
-	message              *handlers.MessageHandler
-	messageFilter        *handlers.MessageFilterHandler
-	formIngest           *handlers.FormIngestHandler
-	logs                 *handlers.LogsHandler
-	queueOps             *handlers.QueueOpsHandler
-	mailstoreSearch      *handlers.MailstoreSearchAdminHandler
-	adminMailbox         *handlers.AdminMailboxHandler
-	mailCompose          *handlers.MailComposeHandler
+	// inboundRoutes serves the RF-F040 per-domain routing-rules CRUD surface.
+	inboundRoutes   *handlers.InboundRouteHandler
+	smtpCredential  *handlers.SMTPCredentialHandler
+	verify          *handlers.VerifyHandler
+	form            *handlers.FormHandler
+	message         *handlers.MessageHandler
+	messageFilter   *handlers.MessageFilterHandler
+	formIngest      *handlers.FormIngestHandler
+	logs            *handlers.LogsHandler
+	queueOps        *handlers.QueueOpsHandler
+	mailstoreSearch *handlers.MailstoreSearchAdminHandler
+	adminMailbox    *handlers.AdminMailboxHandler
+	mailCompose     *handlers.MailComposeHandler
 	// ipPool serves the OB-6 W3 IP-pool surface (ADR-007 decision 7).
 	ipPool *handlers.IPPoolHandler
 	// mail is the OB-5 W1 webmail REST surface (ADR-005 decision 1) for the
@@ -766,6 +768,7 @@ func InitRoutes(app *okapi.Okapi, db *gorm.DB, redisClient *redis.Client, cfg *c
 		campaignRepo, campaignMessageRepo,
 		subscriberListRepo, segmentRepo, subscriberRepo, templateRepo, domainRepo, producer,
 	)
+	r.h.campaign.SetAuditLogger(auditLogger)
 
 	// Tracking
 	trackingRepo := repositories.NewTrackingRepository(db)
@@ -821,6 +824,9 @@ func InitRoutes(app *okapi.Okapi, db *gorm.DB, redisClient *redis.Client, cfg *c
 	// Bounce webhook
 	r.h.bounceWebhook = handlers.NewBounceWebhookHandler(subscriberRepo, emailRepo, campaignMessageRepo)
 	r.h.bounceWebhook.SetRecorder(logsRecorder)
+	r.h.bounceWebhook.SetBounceRepo(bounceRepo)
+	r.h.bounceWebhook.SetSuppressionRepo(suppressionRepo)
+	r.h.bounceWebhook.SetIncomingWebhookRepo(repositories.NewIncomingWebhookEventRepository(db))
 
 	// Provider event ingestion (R-04): one service + handler beside the
 	// bounce webhook. Per-provider signing secrets come from POSTA_PROVIDER_*
@@ -835,12 +841,18 @@ func InitRoutes(app *okapi.Okapi, db *gorm.DB, redisClient *redis.Client, cfg *c
 	providerEventSvc.SetIncomingWebhookRepo(repositories.NewIncomingWebhookEventRepository(db))
 	providerEventSvc.SetAutoSuppress(cfg.AutoSuppressOnReject)
 	r.h.providerEvent = handlers.NewProviderEventHandler(providerEventSvc)
-	r.h.providerEvent.SetProviderSecrets(map[string]provider_events.ProviderConfig{
+	// The same ingestion service + secrets back the legacy /webhooks/bounce
+	// path's ESP payload shapes and side-effect chain (RF-F053).
+	r.h.bounceWebhook.SetIngestor(providerEventSvc)
+	r.h.bounceWebhook.SetDispatcher(dispatcher)
+	providerSecrets := map[string]provider_events.ProviderConfig{
 		"ses":      {Secret: cfg.ProviderSESSecret},
 		"sendgrid": {Secret: cfg.ProviderSendGridKey},
 		"postmark": {Secret: cfg.ProviderPostmarkSecret},
 		"mailgun":  {Secret: cfg.ProviderMailgunKey},
-	})
+	}
+	r.h.providerEvent.SetProviderSecrets(providerSecrets)
+	r.h.bounceWebhook.SetProviderSecrets(providerSecrets)
 
 	// Logs (message history, webhook stores, audit)
 	r.h.logs = handlers.NewLogsHandler(db, logsRecorder, settingsProvider)
@@ -943,6 +955,12 @@ func InitRoutes(app *okapi.Okapi, db *gorm.DB, redisClient *redis.Client, cfg *c
 		}
 		forwarder.SetEventBus(bus)
 		r.h.inboundForwardTarget = handlers.NewInboundForwardTargetHandler(forwardTargetSvc, cfg.ApiBaseURL)
+		// RF-F040: the rules' control-plane surface — workspace-scoped CRUD
+		// over the same inbound_routes rows the router above evaluates.
+		r.h.inboundRoutes = handlers.NewInboundRouteHandler(
+			repositories.NewInboundRouteRepository(db),
+			domainRepo,
+		)
 		// One-minute executor cadence: the task rows carry their own
 		// retry/backoff state, so a periodic claim sweep is all the driving
 		// the durable queue needs (dev mode has no cron manager by design).
@@ -1205,6 +1223,12 @@ func (r *Router) registerRoutes() {
 			r.app.Register(r.inboundForwardTargetRoutes()...)
 			r.app.Register(r.inboundForwardConfirmRoutes()...)
 		}
+		// RF-F040: the per-domain routing-rules CRUD (the engine above is
+		// schema-driven; this is its management surface). Registered
+		// unconditionally inside the inbound block — InitRoutes always wires
+		// the handler here, and the route contract pins the surface from a
+		// bare Router whose handler fields it does not list.
+		r.app.Register(r.inboundRouteRulesRoutes()...)
 	}
 	if r.cfg.MessagesEnabled && r.h.formIngest != nil {
 		r.app.Register(r.formIngestRoutes()...)
