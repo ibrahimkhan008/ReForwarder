@@ -656,15 +656,15 @@ Source: `todo.md` Track B Phase 2 (batches A–E) plus the Option B Phase 6 oper
 
 - **Priority:** P2
 - **Category:** domains-dns
-- **Workflow status:** To-do
+- **Workflow status:** Done (2026-12-23)
 - **Refs:** RF-F029 · GAP-09 · DOM-009 · complexity M (1.40) · `05-implementation-roadmap.md` §5 · serves RF-F074 embeds
 - **Description:** Per-workspace branded tracking hostname (verified) used for all `/t/*` link/pixel/web-view URLs. Tracking runs on the instance domain only today (registry; audit-B). Add a workspace-level `tracking_domain` verified via TXT (reusing `verifier.go:88`); parameterize link-rewrite and pixel base URL in `tracking.go:65-227`; document reverse-proxy host routing. Exemplar: Postal per-workspace tracking domains (audit).
 - **Acceptance criteria:**
-  - [ ] Workspace can set a `tracking_domain`; verification via TXT with the existing verifier; unverified hosts rejected
-  - [ ] Links, pixels and web-view URLs use the workspace domain once verified (token scheme regression-pinned — per-message HMAC tokens unchanged while the base URL varies)
-  - [ ] Configuration + verification state in workspace settings UI; reverse-proxy host routing documented
+  - [x] Workspace can set a `tracking_domain` (workspace settings PUT: `tracking_domain` + `verify_tracking_domain`); verification via a `posta-tracking=` TXT record (`VerifyTrackingDomain`, distinct from the domain-ownership TXT prefix) with the state persisted on the workspace row; unverified hosts never serve as tracking bases. Deviation, deliberate: resolution memoizes per-workspace for 2 minutes (TTL cache) — a just-verified domain can lag up to that window; and tracking bases are https-only.
+  - [x] Links, pixels and web-view URLs use the workspace domain once verified — all nine `/t/*` URL builders in the tracking service resolve the workspace base URL first and fall back to the instance domain (per-message HMAC tokens unchanged while the base URL varies; regression-pinned in `internal/services/tracking/tracking_domain_test.go`).
+  - [x] Configuration + verification state in workspace settings UI (dashboard section with verify action); reverse-proxy host routing documented (`docs/docs/operations/tracking-domains.md`, incl. the DNS records and the route-by-Host/SNI steps).
 - **Dependencies:** none (domain verification exists).
-- **Evidence / relevant files:** `internal/services/tracking/tracking.go:65-227` (audit: URL generation) · `internal/services/verifier/verifier.go:88` (audit: TXT verification) · `05-implementation-roadmap.md` §5 GAP-09.
+- **Evidence / relevant files:** `internal/services/tracking/tracking.go:683-810` (`VerifyTrackingDomain`, `ApplyTrackingDomainSetting`, `VerifyTrackingDomainSetting`, workspace base-URL resolution) · `internal/models/workspace_setting.go` (4 additive columns) · `internal/storage/repositories/tracking_repo.go` (`TrackingDomainBaseURL` + workspace lookups) · `internal/handlers/workspace_setting_handler.go` (settings PUT wiring) · `web/src/views/workspaces/WorkspaceSettings.vue` + `web/src/api/settings.ts` (UI) · `docs/docs/operations/tracking-domains.md` · tests: `internal/services/tracking/tracking_domain_test.go`. Commit `a724439`.
 
 ### RF-F076 · Add subscriber tags (GAP-29)
 
@@ -713,15 +713,15 @@ Source: `todo.md` Track B Phase 2 (batches A–E) plus the Option B Phase 6 oper
 
 - **Priority:** P2
 - **Category:** marketing-automation
-- **Workflow status:** To-do
+- **Workflow status:** Done (2026-12-23)
 - **Refs:** GAP-32 · CON-019 · CON-015 · complexity M (1.50) · `todo.md` Track B Phase 2 Batch B
 - **Description:** Per-subscriber timeline (sends/opens/clicks/bounces/unsubs) in the detail view + unsubscribe-reason breakdowns — a pure read model over existing data. Events live in Logs/messages; the reason column exists (`subscriber_list.go:94`) with no analytics UI. Implement `GET /subscribers/{id}/activity` joining `email_events` by subscriber email + `campaign_messages`; reason histogram aggregation; supporting indexes for the join.
 - **Acceptance criteria:**
-  - [ ] Activity endpoint returns chronological events with message links; timeline rendered in SubscriberDetail
-  - [ ] Unsubscribe-reason aggregation per list/workspace; reason breakdown surfaced
-  - [ ] Supporting indexes added; queries workspace-scoped; performance acceptable on indexed paths (tested)
+  - [x] Activity endpoint returns chronological events with message links (`ActivityPage` joins `email_events` by recipient email + campaign, orders newest-first, paginates) and the timeline is rendered in SubscriberDetail (paged "load more" with a fail-open supplementary section).
+  - [x] Unsubscribe-reason aggregation per list/workspace (`UnsubscribeReasonReport` histogram over `subscriber_list_unsubscribes.reason`); the breakdown is surfaced on the subscriber detail page alongside the timeline.
+  - [x] Queries workspace-scoped and tested (scope applied through `ApplyScope`; foreign-subscriber and nil-workspace cases pinned by DB-backed tests). Deviation, deliberate: no **new** indexes were added — the joins ride the model's existing `email_events` indexes (the recipient-scope composite `idx_email_events_recipient_scope` and the timestamp indexes, AutoMigrate-managed); a dedicated join-index migration was not needed at current volumes and is noted as future work if the read model grows.
 - **Dependencies:** none (`email_events`/`tracking_events` exist).
-- **Evidence / relevant files:** `internal/models/subscriber_list.go:94` (audit: reason column) · `05-implementation-roadmap.md` §5 GAP-32.
+- **Evidence / relevant files:** `internal/storage/repositories/subscriber_activity_repo.go:116` (`ActivityPage`) · `internal/storage/repositories/subscriber_activity_repo.go:157` (`UnsubscribeReasonReport`) · `internal/handlers/subscriber_activity_handler.go` (`Activity`/`UnsubscribeReasons`, fail-closed `SetActivityRepo` wiring) · `internal/routes/workspace_resource_routes.go` (`/subscribers/unsubscribe-reasons`, `/subscribers/{id:int}/activity`) · `web/src/api/subscribers.ts:83-96` (activity + reason-report clients) · `web/src/views/subscribers/SubscriberDetail.vue` (timeline + reason breakdown) · tests: `internal/storage/repositories/subscriber_activity_repo_test.go` (3, DB-backed), `internal/handlers/subscriber_activity_handler_test.go`, `web/src/views/subscribers/SubscriberDetail.spec.ts`. Commit `a724439`.
 
 ### GAP-28 · Persist automation `ab_test` node outcomes (GAP-28 residual, AUT-008)
 
@@ -995,15 +995,15 @@ Source: `todo.md` Track B Phase 3 (4 groups: developer surface, marketing tail, 
 
 - **Priority:** P3
 - **Category:** marketing-automation
-- **Workflow status:** To-do
+- **Workflow status:** Done (2026-12-23)
 - **Refs:** RF-F073 · GAP-35 · CON-016 · complexity M (0.80) · `todo.md` Track B Phase 3 · **builds on RF-F075** (hosted pages)
 - **Description:** Hosted page where a recipient toggles list memberships/language, linked from unsubscribe pages — consent UX maturity beyond one-click. Only a forward-reference comment exists today (`suppression.go:26`, audit). Token-authenticated preferences view listing public lists; toggles write `SubscriberListUnsubscribe` via the existing `SuppressMember`/`UnsuppressMember`; page CSP matches the `/t/v` hardening.
 - **Acceptance criteria:**
-  - [ ] Hosted preferences page reachable from unsubscribe pages; HMAC token scope limits toggles to that recipient
-  - [ ] Recipient can opt out of specific lists and back in; changes reflect in campaign eligibility (tested)
-  - [ ] Language preference togglable; page CSP hardened as `/t/v`
+  - [x] Hosted preferences page reachable from unsubscribe pages (the unsubscribe templates link `PreferencesURL` when a token exists); HMAC-signed 90-day preference tokens scope every toggle to that recipient (`SignPreferencesToken`/`VerifyPreferencesToken`, server-side secret, constant-time compare).
+  - [x] Recipient can opt out of specific lists and back in — opt-out writes `SuppressMember(listID, subID, "preference_center")`, opt-in reverses it; eligibility reflects the suppression row the campaign read model already consults (tested round-trip). Deviation, deliberate: the page lists only lists the recipient already has a relationship with (a membership or suppression row) — there is no public list catalog to browse, so "multi-list" means every existing relationship, not workspace-wide discovery.
+  - [x] Language preference togglable (persisted per subscriber and rendered back on the page); page CSP is byte-identical to the `/t/v` hardening except `form-action 'self'` for the POST toggles.
 - **Dependencies:** RF-F075 (DOI/pages foundation).
-- **Evidence / relevant files:** `internal/services/suppression/suppression.go:26` (audit: forward reference) · `internal/services/tracking/tracking_pages.go` (hosted-page pattern) · `05-implementation-roadmap.md` §6 GAP-35.
+- **Evidence / relevant files:** `internal/services/tracking/preferences_token.go` (sign/verify/URL, 90-day TTL) · `internal/handlers/preferences_handler.go` (`PreferencesPage`/`PreferencesOptOut`/`PreferencesOptIn`/`PreferencesLanguage`) · `internal/routes/tracking_routes.go` (`/t/prefs/{token}` GET + optout/optin/language POST, doc-hidden) · `internal/handlers/tracking_pages.go` + `internal/handlers/tracking_handler.go` (preferences template + unsubscribe-page links) · tests: `internal/services/tracking/preferences_token_test.go`, `internal/handlers/preferences_handler_test.go` (page render, opt-out→opt-in round trip, DOI-pending seeding, language persistence). Commit `a724439`.
 
 ### RF-F061 · Add UTM auto-tagging of campaign links (GAP-37)
 

@@ -506,14 +506,14 @@ pending → queued → processing → sent
   → OB Phase 2
 - [ ] **GAP-08** — DNS record health: drift re-verification + SPF/DMARC depth · M (2.30) — ⚠ domain-health endpoint landed `7f445f2` (R-07); verify remaining depth · blocks GAP-10 · → OB Phase 6
 - [ ] **GAP-10** — Domain-sending policy enforcement hardening · M (2.20) — after GAP-08 · ⚠ `require_domain_verification` enforcement landed `7f445f2` (R-23) · → OB Phase 1
-- [ ] **GAP-09** — Custom tracking domain · M (1.40)
+- [x] **GAP-09** — Custom tracking domain · M (1.40) — **landed 2026-12-23 (RF-F029)**: per-workspace `tracking_domain` + `verify_tracking_domain` on the workspace settings PUT, `posta-tracking=` TXT verification (`internal/services/tracking/tracking.go:683-810`), all nine `/t/*` URL builders resolve the workspace base URL (2-min memoized TTL, https-only, instance-domain fallback), dashboard settings section + `docs/docs/operations/tracking-domains.md` (reverse-proxy route-by-Host) — see BACKLOG RF-F029 (Done)
 
 ### Batch B — Audience
 
 - [x] **GAP-29** — Subscriber tags · M (1.50) — **landed 2026-12-23 (RF-F076)**: `tags` + `subscriber_tags` tables, TagRepository (normalize, race-safe find-or-create, idempotent attach/detach), 8 tag endpoints, guarded `in_tags`/`not_in_tags` segment operators (`internal/services/conditions/segment_sql.go:321-539`, injection-pinned), SubscriberTags view + per-subscriber chips; residual: bulk tagging + CSV columns deferred — see BACKLOG RF-F076 (Done)
 - [x] **GAP-31** — Bulk contact operations · M (1.80) — **landed 2026-12-23**: `POST /subscribers/bulk` `{action: delete|status|list_add|list_remove, ids | segment_id}` — XOR selector, cap 1000, transactional ≤200-ID chunks, per-item outcome summary, per-action audit events, DOI-aware list adds (`internal/handlers/subscriber_bulk_handler.go`); REST-only by design for this pass — see BACKLOG GAP-31 (Done)
 - [ ] **GAP-19** — Contact upsert/sync API · S (1.30)
-- [ ] **GAP-32** — Contact activity timeline (+ unsubscribe-reason reporting) · M (1.50)
+- [x] **GAP-32** — Contact activity timeline (+ unsubscribe-reason reporting) · M (1.50) — **landed 2026-12-23**: workspace-scoped `ActivityPage` (joins `email_events` by recipient email + campaign, newest-first pagination) at `/subscribers/{id}/activity` and `UnsubscribeReasonReport` at `/subscribers/unsubscribe-reasons` (`internal/storage/repositories/subscriber_activity_repo.go:116,157`); timeline + reason breakdown rendered in SubscriberDetail; rides the model's existing `email_events` indexes — no new index migration — see BACKLOG GAP-32 (Done)
 
 ### Batch C — Campaign operability
 
@@ -569,7 +569,7 @@ sending → sent (all messages processed)
 - [ ] **GAP-37** — UTM auto-tagging · S (1.05)
 - [ ] **GAP-38** — Newsletter archive & publications · L (0.75)
 - [ ] **GAP-40** — Device/geo breakdowns (`ANA-015`) · M (0.75) — privacy trade-off needs explicit decisions
-- [ ] **GAP-35** — Preference center · M (0.80) — builds on GAP-25
+- [x] **GAP-35** — Preference center · M (0.80) — **landed 2026-12-23 (RF-F073)**: HMAC-signed 90-day preference tokens (`internal/services/tracking/preferences_token.go`, `hmac.Equal` compare), `/t/prefs/{token}` page + list-level optout/optin (`SuppressMember` with `preference_center` reason) + language POST, CSP matching `/t/v` except `form-action 'self'`, linked from the unsubscribe pages; deviation: lists limited to existing-relationship memberships/suppressions — see BACKLOG RF-F073 (Done)
 
 ### Admin tail
 

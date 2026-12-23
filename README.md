@@ -308,11 +308,9 @@ Planning details live in `docs/project/`: [FEATURE_INVENTORY.md](docs/project/FE
 
 ### To-dos
 
-- [ ] [RF-F029] Custom tracking domain
 - [ ] [RF-F057] Bounce classification analytics surface (classification counts)
 - [ ] [RF-F061] UTM auto-tagging of campaign links
 - [ ] [RF-F071] Automation workflow dry-run / test tooling
-- [ ] [RF-F073] Preference center (multi-list subscription management)
 - [ ] [RF-F074] Subscriber signup forms (form-to-subscriber capture)
 - [ ] [RF-F092] Admin-console IP allowlisting
 - [ ] [RF-F099] Delivered-state analytics, email.delivered emission, and dead delivered UI paths (GAP-02 residual)
@@ -461,6 +459,9 @@ _None._
 - [x] [GAP-24] MCP server over the REST API — `internal/mcp`: JSON-RPC 2.0 over Streamable HTTP at `POST /api/v1/mcp` (API-key auth only), `initialize`/`tools/list`/`tools/call`, six read/send tools with metadata-only results; no batching (rejected -32600), no GET/SSE stream (2026-12-23)
 - [x] [GAP-27] CSV exports — streamed `text/csv` for `/subscribers/export`, `/subscriber-lists/{id}/export`, `/segments/{id}/export` and `/logs/messages/export` (list filters carried, 1000-row pages, 100k cap with an in-band `export.truncated` marker, refusals as JSON before the first byte), scope-gated + audited, Export buttons across the dashboard; the analytics-aggregates export stays out (2026-12-23)
 - [x] [GAP-31] Bulk subscriber operations — `POST /subscribers/bulk` with `{action: delete|status|list_add|list_remove, ids | segment_id}`: XOR selector, 1000 cap, transactional ≤200-ID chunks, per-item outcome summary, per-action audit events, DOI lists seed pending memberships; REST-only by design for this pass (dashboard affordance deferred) (2026-12-23)
+- [x] [RF-F029] Custom tracking domain (GAP-09) — per-workspace `tracking_domain` + `verify_tracking_domain` on the workspace settings PUT, `posta-tracking=` TXT verification, all nine `/t/*` URL builders resolve the workspace base URL (2-minute memoized TTL, https-only, instance-domain fallback), dashboard settings section with verify action, and `docs/docs/operations/tracking-domains.md` covering the DNS records and reverse-proxy route-by-Host/SNI steps (2026-12-23)
+- [x] [RF-F073] Preference center (GAP-35) — HMAC-signed 90-day preference tokens (`hmac.Equal` compare), `/t/prefs/{token}` page plus list-level opt-out (writes `SuppressMember` with the `preference_center` reason) / opt-in / language POST, CSP matching the `/t/v` hardening except `form-action 'self'`, linked from the unsubscribe pages; the page lists only lists the recipient already has a relationship with (2026-12-23)
+- [x] [GAP-32] Contact activity timeline + unsubscribe-reason reporting — workspace-scoped `ActivityPage` (joins `email_events` by recipient email + campaign, newest-first pagination) at `/subscribers/{id}/activity` and the `UnsubscribeReasonReport` histogram at `/subscribers/unsubscribe-reasons`, timeline + reason breakdown rendered in SubscriberDetail; rides the model's existing `email_events` indexes (no new index migration) (2026-12-23)
 
 ---
 
