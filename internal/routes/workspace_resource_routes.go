@@ -2006,6 +2006,23 @@ func (r *Router) workspaceResourceRoutes() []okapi.RouteDefinition {
 			Options:  []okapi.RouteOption{okapi.DocPathParam("id", "integer", "Campaign ID")},
 		},
 		{
+			Method:      http.MethodPost,
+			Path:        "/campaigns/{id:int}/retry-failed",
+			Handler:     okapi.H(r.h.campaign.RetryFailed),
+			Group:       opsGroup,
+			Tags:        []string{tagCampaigns},
+			Summary:     "Retry failed campaign recipients",
+			Description: "Re-queues exactly the campaign's failed campaign_messages for another delivery attempt through the regular batch machinery (a fresh email row and send task per recipient, claimed exactly once). Optional since (RFC3339 or YYYY-MM-DD) narrows the selection to recipients fanned out at or after that time. Allowed while the campaign is paused or has finished sending.",
+			Request:     &handlers.RetryFailedCampaignRequest{},
+			Response:    &dto.Response[handlers.CampaignRetryFailedResult]{},
+			Options: []okapi.RouteOption{
+				okapi.DocPathParam("id", "integer", "Campaign ID"),
+				okapi.DocResponse(400, &dto.ErrorResponseBody{}),
+				okapi.DocResponse(403, &dto.ErrorResponseBody{}),
+				okapi.DocResponse(409, &dto.ErrorResponseBody{}),
+			},
+		},
+		{
 			Method:   http.MethodGet,
 			Path:     "/campaigns/{id:int}/messages",
 			Handler:  okapi.H(r.h.campaign.ListMessages),

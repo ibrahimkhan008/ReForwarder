@@ -36,6 +36,10 @@ const canPause = computed(() => campaign.value?.status === 'sending')
 const canResume = computed(() => campaign.value?.status === 'paused')
 const canCancel = computed(() => ['sending', 'paused', 'scheduled'].includes(campaign.value?.status ?? ''))
 const canDuplicate = computed(() => campaign.value ? campaign.value.status !== 'sending' : false)
+// RF-F104: failed recipients can be re-queued while paused or after the send
+// finished; the failed tab count gates the button so there is something to retry.
+const canRetryFailed = computed(() =>
+  ['sent', 'paused'].includes(campaign.value?.status ?? '') && (campaign.value?.stats?.failed ?? 0) > 0)
 const canDelete = computed(() => campaign.value ? campaign.value.status !== 'sending' : false)
 const showAnalyticsTab = computed(() => ['sending', 'sent', 'paused', 'cancelled'].includes(campaign.value?.status ?? ''))
 
@@ -190,6 +194,42 @@ async function duplicateCampaign() {
   }
 }
 
+// RF-F104: re-queue the campaign's failed recipients for another send attempt.
+// The backend reports how many rows it re-queued; a paused campaign stays
+// paused (the re-queued rows go out on the next Resume).
+async function retryFailedCampaign() {
+  const failedCount = campaign.value?.stats?.failed ?? 0
+  const paused = campaign.value?.status === 'paused'
+  const confirmed = await confirm({
+    title: 'Retry Failed Recipients',
+    message: paused
+      ? `Re-queue the ${failedCount} failed recipient(s) of "${campaign.value?.name}"? They will be sent when the campaign is resumed.`
+      : `Re-queue the ${failedCount} failed recipient(s) of "${campaign.value?.name}"? They will be sent again through the normal campaign queue.`,
+    confirmText: 'Retry Failed',
+    variant: 'warning',
+  })
+  if (!confirmed) return
+  actionLoading.value = true
+  try {
+    const resp = await campaignsApi.retryFailed(campaignId)
+    const retried = resp.data.data?.retried ?? 0
+    notify.success(`${retried} failed recipient(s) re-queued`)
+    await loadCampaign()
+    await loadMessages(0)
+  } catch (e: any) {
+    const status = e?.response?.status
+    const msg = e?.response?.data?.error?.message
+    if (status === 409) {
+      notify.error(msg || 'Campaign state changed; refreshing')
+      await loadCampaign()
+    } else {
+      notify.error(msg || 'Failed to retry failed recipients')
+    }
+  } finally {
+    actionLoading.value = false
+  }
+}
+
 async function deleteCampaign() {
   const status = campaign.value?.status
   const warnLossOfData = status === 'sent' || status === 'sending' || status === 'paused'
@@ -286,6 +326,7 @@ onMounted(async () => {
         <button v-if="wsStore.canEdit && canPause" class="btn btn-warning" :disabled="actionLoading" @click="pauseCampaign">Pause</button>
         <button v-if="wsStore.canEdit && canResume" class="btn btn-primary" :disabled="actionLoading" @click="resumeCampaign">Resume</button>
         <button v-if="wsStore.canEdit && canCancel" class="btn btn-danger" :disabled="actionLoading" @click="cancelCampaign">Cancel</button>
+        <button v-if="wsStore.canEdit && canRetryFailed" class="btn btn-warning" :disabled="actionLoading" @click="retryFailedCampaign">Retry failed</button>
         <button v-if="wsStore.canEdit && canDuplicate" class="btn btn-secondary" :disabled="actionLoading" @click="duplicateCampaign">Duplicate</button>
         <button v-if="wsStore.canEdit && canDelete" class="btn btn-danger" @click="deleteCampaign">Delete</button>
       </div>

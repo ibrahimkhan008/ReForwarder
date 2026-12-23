@@ -20,6 +20,12 @@ export interface CampaignABTestConfig {
   ab_test_min_sample?: number
 }
 
+/** RF-F104: outcome of POST /campaigns/{id}/retry-failed. */
+export interface CampaignRetryFailedResult {
+  /** Number of failed recipients re-queued for another send attempt. */
+  retried: number
+}
+
 export const campaignsApi = {
   list(page = 0, size = 20, status?: string) {
     return api.get<PaginatedResponse<Campaign>>('/workspaces/current/campaigns', { params: { page, size, status } })
@@ -95,6 +101,16 @@ export const campaignsApi = {
   // now had no frontend caller (RF-F103).
   duplicate(id: number) {
     return api.post<ApiResponse<Campaign>>(`/workspaces/current/campaigns/${id}/duplicate`)
+  },
+  // RF-F104: re-queues the campaign's failed recipients for another send
+  // attempt. `since` (RFC3339 or YYYY-MM-DD) optionally narrows the selection
+  // to recipients fanned out at or after that time.
+  retryFailed(id: number, since?: string) {
+    return api.post<ApiResponse<CampaignRetryFailedResult>>(
+      `/workspaces/current/campaigns/${id}/retry-failed`,
+      undefined,
+      since ? { params: { since } } : undefined,
+    )
   },
   listMessages(id: number, page = 0, size = 20, status?: string) {
     return api.get<PaginatedResponse<CampaignMessage>>(`/workspaces/current/campaigns/${id}/messages`, { params: { page, size, status } })

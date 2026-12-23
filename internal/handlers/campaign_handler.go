@@ -21,11 +21,13 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/goposta/posta/internal/models"
+	"github.com/goposta/posta/internal/services/audit"
 	"github.com/goposta/posta/internal/storage/repositories"
 	"github.com/goposta/posta/internal/worker"
 	"github.com/jkaninda/logger"
@@ -41,6 +43,15 @@ type CampaignHandler struct {
 	templateRepo   *repositories.TemplateRepository
 	domainRepo     *repositories.DomainRepository
 	producer       *worker.Producer
+	// audit records the retry-failed action on the workspace audit trail
+	// (RF-F104). Nil (unwired) disables the emission, matching the optional
+	// logger posture of the other SetAuditLogger handlers.
+	audit *audit.Logger
+	// batchEnqueuer overrides producer for the retry-failed action's batch
+	// tick. It exists so the re-enqueue seam is testable without Redis; a
+	// *worker.Producer satisfies it, and production leaves the field nil so
+	// the constructor-provided producer is used.
+	batchEnqueuer campaignBatchEnqueuer
 }
 
 func NewCampaignHandler(
@@ -539,6 +550,186 @@ func (h *CampaignHandler) Duplicate(c *okapi.Context, req *CampaignActionRequest
 		return c.AbortInternalServerError("failed to duplicate campaign")
 	}
 	return created(c, clone)
+}
+
+// ---------- RF-F104: campaign-level failed-recipient retry ----------
+
+// campaignBatchEnqueuer is the slice of *worker.Producer the retry-failed
+// action needs (same shape as the cron restart sweep's CampaignBatchEnqueuer).
+// The narrow interface keeps the re-enqueue seam testable without Redis;
+// production leaves the field nil and the constructor-provided producer is
+// used.
+type campaignBatchEnqueuer interface {
+	EnqueueCampaignBatch(campaignID uint, delay time.Duration) error
+}
+
+// SetAuditLogger wires the optional audit trail the retry-failed action is
+// recorded on (same nil-safe posture as the other SetAuditLogger handlers).
+func (h *CampaignHandler) SetAuditLogger(a *audit.Logger) { h.audit = a }
+
+// campaignRetryScanBatch is the page size at which the retry-failed action
+// walks a campaign's failed messages.
+const campaignRetryScanBatch = 500
+
+// RetryFailedCampaignRequest is the request for
+// POST /campaigns/{id}/retry-failed. `since` optionally narrows the selection
+// to failed messages fanned out at or after the given time.
+type RetryFailedCampaignRequest struct {
+	ID    int    `param:"id"`
+	Since string `query:"since" doc:"Only re-queue failed recipients fanned out at or after this time (RFC3339 or YYYY-MM-DD)"`
+}
+
+// CampaignRetryFailedResult reports how many failed recipients the action
+// re-queued for another send attempt.
+type CampaignRetryFailedResult struct {
+	Retried int64 `json:"retried"`
+}
+
+// RetryFailed re-queues a campaign's failed recipients for another delivery
+// attempt (RF-F104). Selection is exactly the campaign_messages rows with
+// status=failed — optionally narrowed to rows fanned out at/after `since` —
+// and the re-dispatch rides the regular batch machinery:
+//
+//   - Each selected row is flipped failed→pending; the next campaign:batch
+//     tick re-claims it through the processor's pending→queued CAS
+//     (ClaimForSend) and mints a FRESH email row under a fresh deterministic
+//     "email:send:<id>" task — the same identity every campaign send uses.
+//     The original attempt's task is terminal (the send failed or exhausted
+//     its retries), so no task-ID collision can arise and a row can never be
+//     claimed twice: exactly one claim, one email row, one send per message.
+//     This is the same re-dispatch path Pause/Resume use, and the reason the
+//     queue-reconcile sweep exempts campaign mail — the campaign machinery
+//     owns its lifecycle — rather than re-enqueueing a dead email task.
+//   - The flip is guarded by a re-read (only still-failed rows are flipped),
+//     so a batch tick that already re-claimed a row is never clobbered back
+//     to pending.
+//
+// Allowed from status `sent` (the completed-with-failures case: the campaign
+// CAS-transitions back to sending so the batch re-runs and completes again,
+// which fires a second campaign.completed webhook for the retry wave) and
+// `paused` (rows re-join the pending pool the next Resume sends; the campaign
+// stays paused — retry-failed never auto-resumes). A `sending` campaign is
+// rejected: its failures are still mid-flight and asynq is already retrying
+// them; wait for completion (or pause first).
+func (h *CampaignHandler) RetryFailed(c *okapi.Context, req *RetryFailedCampaignRequest) error {
+	if err := requireEdit(c); err != nil {
+		return c.AbortForbidden("insufficient workspace permissions", err)
+	}
+	campaign, err := h.findScoped(c, uint(req.ID))
+	if err != nil {
+		return c.AbortNotFound("campaign not found")
+	}
+
+	switch campaign.Status {
+	case models.CampaignStatusSent, models.CampaignStatusPaused:
+		// allowed below
+	default:
+		return c.AbortBadRequest("failed recipients can only be retried while the campaign is paused or has finished sending")
+	}
+
+	since, parsed := parseAuditTime(req.Since, false)
+	if !parsed {
+		return c.AbortBadRequest("invalid since: expected RFC3339 or YYYY-MM-DD")
+	}
+
+	// Worker check before any mutation: without a producer a re-queued batch
+	// could never run (same posture as Send/Resume).
+	resumed := campaign.Status == models.CampaignStatusSent
+	if resumed && h.batchEnqueuer == nil && h.producer == nil {
+		return c.AbortInternalServerError("background worker is not configured; cannot retry failed recipients")
+	}
+
+	// Walk the failed rows page by page (read-only). Nothing else flips a
+	// failed row (batch ticks claim pending rows only), so the page walk is
+	// stable; the flips happen after the selection is complete.
+	var selected []uint
+	offset := 0
+	for {
+		page, total, err := h.messageRepo.FindByCampaign(campaign.ID, string(models.CampaignMsgFailed), campaignRetryScanBatch, offset)
+		if err != nil {
+			return c.AbortInternalServerError("failed to load failed campaign messages")
+		}
+		if len(page) == 0 {
+			break
+		}
+		for i := range page {
+			if since != nil && page[i].CreatedAt.Before(*since) {
+				continue
+			}
+			selected = append(selected, page[i].ID)
+		}
+		offset += len(page)
+		if offset >= int(total) {
+			break
+		}
+	}
+
+	// Nothing re-queued: report without touching the campaign status (a
+	// completed campaign must not cycle sending→sent for nothing).
+	if len(selected) == 0 {
+		return ok(c, CampaignRetryFailedResult{Retried: 0})
+	}
+
+	// Claim the completed state first so two concurrent retries cannot both
+	// re-run the batch (the loser gets 409, mirroring the Send double-click
+	// guard). A paused campaign keeps its status: the re-queued rows simply
+	// join the pending pool the next Resume sends.
+	if resumed {
+		if err := h.campaignRepo.TransitionStatus(
+			campaign.ID,
+			[]models.CampaignStatus{models.CampaignStatusSent},
+			models.CampaignStatusSending,
+		); err != nil {
+			return translateTransitionErr(c, err, "failed to update campaign status")
+		}
+	}
+
+	retried := int64(0)
+	for _, id := range selected {
+		// Re-read immediately before flipping so a row another actor (a batch
+		// tick, a racing retry) already moved on is never clobbered back to
+		// pending — only a still-failed row re-enters the pending pool.
+		fresh, ferr := h.messageRepo.FindByCampaignMessageID(id)
+		if ferr != nil || fresh == nil || fresh.Status != models.CampaignMsgFailed {
+			continue
+		}
+		if err := h.messageRepo.UpdateStatus(id, models.CampaignMsgPending, ""); err != nil {
+			return c.AbortInternalServerError("failed to re-queue failed campaign messages")
+		}
+		retried++
+	}
+
+	if resumed {
+		if err := h.enqueueRetryBatch(campaign.ID); err != nil {
+			// The rows are already re-queued; leaving the campaign in
+			// `sending` (not rolling back to sent) keeps them reachable by
+			// the stuck-campaign restart sweep instead of stranding them
+			// invisibly in a sent campaign.
+			return c.AbortInternalServerError("failed to enqueue campaign batch")
+		}
+		campaign.Status = models.CampaignStatusSending
+	}
+
+	if h.audit != nil {
+		h.audit.LogCtx(c, "campaign.retry_failed",
+			fmt.Sprintf("re-queued %d failed recipient(s) of campaign %q", retried, campaign.Name),
+			map[string]any{
+				"campaign_id": campaign.ID,
+				"retried":     retried,
+				"resumed":     resumed,
+				"since":       req.Since,
+			})
+	}
+	return ok(c, CampaignRetryFailedResult{Retried: retried})
+}
+
+// enqueueRetryBatch kicks the batch tick that re-processes the re-queued
+// rows, preferring the injected seam over the concrete producer.
+func (h *CampaignHandler) enqueueRetryBatch(campaignID uint) error {
+	if h.batchEnqueuer != nil {
+		return h.batchEnqueuer.EnqueueCampaignBatch(campaignID, 0)
+	}
+	return h.producer.EnqueueCampaignBatch(campaignID, 0)
 }
 
 func (h *CampaignHandler) ListMessages(c *okapi.Context, req *ListCampaignMessagesRequest) error {
