@@ -36,6 +36,7 @@ import (
 
 	"github.com/goposta/posta/internal/config"
 	"github.com/goposta/posta/internal/middlewares"
+	"github.com/goposta/posta/internal/models"
 	"github.com/goposta/posta/internal/services/audit"
 	"github.com/goposta/posta/internal/services/eventbus"
 	"github.com/goposta/posta/internal/storage/repositories"
@@ -364,10 +365,13 @@ func (c *rcApiConn) ExecContext(_ context.Context, query string, args []driver.N
 		}
 		return rcApiResult{rows: 0}, nil
 	case strings.Contains(lower, `delete from "user_recovery_codes"`):
+		// WHERE user_id = $1 [AND used_at IS NULL] — DeleteAll drops every row
+		// (used ones included), the regeneration sweep only the outstanding set.
+		onlyUnused := strings.Contains(lower, "used_at is null")
 		kept := s.codes[:0]
 		removed := int64(0)
 		for _, r := range s.codes {
-			if r.userID == rcApiArg(args, 1).(int64) && r.usedAt == nil {
+			if r.userID == rcApiArg(args, 1).(int64) && (!onlyUnused || r.usedAt == nil) {
 				removed++
 				continue
 			}
@@ -546,6 +550,20 @@ func TestLoginRecoveryCodeFallback(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("recovery-code login = %d: %s", rec.Code, rec.Body.String())
 	}
+	// Enforcement-off unchanged (GAP-12): this harness wires no settings
+	// provider, so the two_factor_required policy is off — the recovery-code
+	// login must complete WITHOUT the forced-enrollment marker.
+	var loginRes struct {
+		Data struct {
+			TwoFactorEnrollmentRequired bool `json:"two_factor_enrollment_required"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &loginRes); err != nil {
+		t.Fatalf("decode login response: %v", err)
+	}
+	if loginRes.Data.TwoFactorEnrollmentRequired {
+		t.Fatal("recovery-code login carried the enrollment marker with the policy off")
+	}
 	if got := h.state.unusedCodes(7); got != 9 {
 		t.Fatalf("unused codes after login = %d, want 9 (the used one is burned)", got)
 	}
@@ -595,5 +613,55 @@ func TestLoginRejectsBadTwoFactorCode(t *testing.T) {
 	}
 	if got := h.state.unusedCodes(7); got != 0 {
 		t.Fatalf("failed login burned %d codes, want 0", got)
+	}
+}
+
+// The passkey login's second-factor step (R-19) accepts a single-use recovery
+// code in place of the TOTP code exactly like the password login does: the TOTP
+// path leaves the codes untouched, a recovery code verifies once and burns, and
+// a burned or unknown code never verifies again.
+func TestValidateSecondFactorRecoveryCodeFallback(t *testing.T) {
+	state := newRcApiState()
+	gdb := rcApiGorm(t, state)
+	users := NewUserHandler(repositories.NewUserRepository(gdb), rcApiTestSecret, nil, nil)
+	users.SetMigrator(gdb, nil) // wires the recovery-code store
+
+	secret, _, err := twofactorSecretFor("alice@example.dev")
+	if err != nil {
+		t.Fatalf("generate secret: %v", err)
+	}
+	codes, err := NewRecoveryCodeStore(gdb).Generate(7)
+	if err != nil {
+		t.Fatalf("seed codes: %v", err)
+	}
+
+	user := &models.User{ID: 7, TwoFactorEnabled: true, TwoFactorSecret: secret}
+
+	// A current TOTP code verifies without touching the recovery codes.
+	code, err := totp.GenerateCode(secret, time.Now())
+	if err != nil {
+		t.Fatalf("generate TOTP: %v", err)
+	}
+	if !users.validateSecondFactor(user, code) {
+		t.Fatal("validateSecondFactor(TOTP) = false, want true")
+	}
+	if got := state.unusedCodes(7); got != recoveryCodeCount {
+		t.Fatalf("recovery codes after TOTP login = %d, want %d", got, recoveryCodeCount)
+	}
+
+	// A recovery code verifies once and is burned.
+	if !users.validateSecondFactor(user, codes[0]) {
+		t.Fatal("validateSecondFactor(recovery code) = false, want true")
+	}
+	if users.validateSecondFactor(user, codes[0]) {
+		t.Fatal("a burned recovery code verified a second time")
+	}
+	if got := state.unusedCodes(7); got != recoveryCodeCount-1 {
+		t.Fatalf("recovery codes after recovery login = %d, want %d", got, recoveryCodeCount-1)
+	}
+
+	// An unrelated code never verifies.
+	if users.validateSecondFactor(user, "AAAA-AAAA") {
+		t.Fatal("an invalid code verified")
 	}
 }

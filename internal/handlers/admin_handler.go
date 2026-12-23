@@ -591,7 +591,11 @@ func (h *AdminHandler) UserWorkspaces(c *okapi.Context, req *AdminGetUserRequest
 	return ok(c, result)
 }
 
-// Disable2FA allows admins to disable 2FA for a user.
+// Disable2FA allows admins to disable 2FA for a user. R-10: the reset drops
+// the user's recovery codes together with the factor they belong to — the
+// codes verify independently of the TOTP secret, so letting them survive would
+// leave a stale printout valid against a future re-enrollment. The reset is
+// audited with the acting admin as the actor.
 func (h *AdminHandler) Disable2FA(c *okapi.Context, req *AdminGetUserRequest) error {
 	user, err := h.userRepo.FindByID(uint(req.ID))
 	if err != nil {
@@ -608,10 +612,28 @@ func (h *AdminHandler) Disable2FA(c *okapi.Context, req *AdminGetUserRequest) er
 		return c.AbortInternalServerError("failed to disable 2FA")
 	}
 
+	// R-10: recovery codes belong to the disabled factor — drop them so none
+	// survive the admin reset.
+	recoveryCodesDropped := false
+	if h.db != nil {
+		if err := NewRecoveryCodeStore(h.db).DeleteAll(user.ID); err != nil {
+			return c.AbortInternalServerError("failed to reset recovery codes")
+		}
+		recoveryCodesDropped = true
+	}
+
 	if h.bus != nil {
 		adminID := uint(c.GetInt("user_id"))
 		h.bus.PublishSimple(models.EventCategoryUser, "user.2fa_disabled", &adminID, c.GetString("email"), c.RealIP(),
-			fmt.Sprintf("2FA disabled for user %q by admin", user.Email), map[string]any{"user_id": user.ID})
+			fmt.Sprintf("2FA disabled for user %q by admin", user.Email), map[string]any{
+				"user_id":              user.ID,
+				"reset_recovery_codes": recoveryCodesDropped,
+			})
+	}
+	if h.audit != nil {
+		h.audit.LogCtx(c, "user.2fa_reset_by_admin",
+			fmt.Sprintf("2FA disabled for user %q by admin (recovery codes reset)", user.Email),
+			map[string]any{"user_id": user.ID, "reset_recovery_codes": recoveryCodesDropped})
 	}
 
 	return ok(c, okapi.M{"message": "2FA disabled"})

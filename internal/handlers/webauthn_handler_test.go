@@ -378,9 +378,10 @@ var waHDefaults = map[string]func() driver.Value{
 }
 
 type waHState struct {
-	mu   sync.Mutex
-	rows [][]driver.Value
-	seq  int64
+	mu     sync.Mutex
+	rows   [][]driver.Value
+	seq    int64
+	events []string
 }
 
 func newWaHState() *waHState { return &waHState{seq: 100} }
@@ -541,9 +542,15 @@ func waHWhere(compact, query string, args []driver.NamedValue) ([][2]driver.Valu
 func (c *waHConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	compact := strings.Join(strings.Fields(strings.ToLower(query)), " ")
 	if strings.Contains(compact, `insert into "events"`) {
-		// Audit events ride through the bus; the wa tests never assert their
-		// contents, so acknowledge with a minted id for gorm's RETURNING scan.
-		return &waHRows{cols: []string{"id"}, rows: [][]driver.Value{{int64(1)}}}, nil
+		// Audit events ride through the bus; capture the event type so the
+		// audit-trail test can assert the recorded trail, and acknowledge with
+		// a minted id for gorm's RETURNING scan.
+		c.s.mu.Lock()
+		if typ, err := waHEventType(query, compact, args); err == nil {
+			c.s.events = append(c.s.events, typ)
+		}
+		c.s.mu.Unlock()
+		return &waHRows{cols: []string{"id"}, rows: [][]driver.Value{{int64(len(c.s.events))}}}, nil
 	}
 	if !strings.Contains(compact, `from "users"`) {
 		return nil, fmt.Errorf("waHState: cannot route query: %s", query)
@@ -595,8 +602,13 @@ func (c *waHConn) QueryContext(_ context.Context, query string, args []driver.Na
 func (c *waHConn) ExecContext(_ context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	lower := strings.Join(strings.Fields(strings.ToLower(query)), " ")
 	if strings.Contains(lower, `insert into "events"`) {
-		// Audit events are persisted through the bus; the wa tests never assert
-		// their contents, so acknowledge the insert without storing it.
+		// Audit events are persisted through the bus; record the type the same
+		// way the QueryContext path does, then acknowledge the insert.
+		c.s.mu.Lock()
+		if typ, err := waHEventType(query, lower, args); err == nil {
+			c.s.events = append(c.s.events, typ)
+		}
+		c.s.mu.Unlock()
 		return waHResult{rows: 1}, nil
 	}
 	if !strings.Contains(lower, `update "users"`) {
@@ -670,6 +682,24 @@ func (c *waHConn) ExecContext(_ context.Context, query string, args []driver.Nam
 	return waHResult{rows: matched}, nil
 }
 
+// waHEventType extracts the event type ("type" column) from an INSERT into
+// events, so the fake can record what the audit trail persisted.
+func waHEventType(query, compact string, args []driver.NamedValue) (string, error) {
+	vi := strings.Index(compact, " values (")
+	if vi < 0 {
+		return "", fmt.Errorf("waHState: event insert without VALUES: %s", query)
+	}
+	open := strings.LastIndex(query[:vi], "(")
+	close := strings.LastIndex(query[:vi], ")")
+	for i, col := range strings.Split(query[open+1:close], ",") {
+		col = strings.Trim(strings.TrimSpace(col), `"`)
+		if col == "type" {
+			return fmt.Sprint(waHArg(args, i+1)), nil
+		}
+	}
+	return "", fmt.Errorf("waHState: event insert without a type column: %s", query)
+}
+
 // ---------- harness ----------
 
 type waHarness struct {
@@ -685,7 +715,11 @@ func newWaHarness(t *testing.T, disabled bool) *waHarness {
 	gdb := waHGorm(t, state)
 	userRepo := repositories.NewUserRepository(gdb)
 
-	users := NewUserHandler(userRepo, waTestJWTSecret, nil, nil)
+	// The bus rides the same fake database, so the login event the shared
+	// session path publishes (user.passkey_login) is captured like the
+	// audit-logger events.
+	bus := eventbus.New(repositories.NewEventRepository(gdb))
+	users := NewUserHandler(userRepo, waTestJWTSecret, nil, bus)
 	creds := newWAFakeCreds()
 
 	var svc *wa.Service
@@ -703,9 +737,8 @@ func newWaHarness(t *testing.T, disabled bool) *waHarness {
 
 	h := NewWebAuthnHandler(svc, userRepo, users)
 	// Audit events go through a live bus backed by the fake database; the wa
-	// fake stores event inserts without assertions, which still exercises the
-	// non-nil audit path the handler guards on.
-	h.SetAuditLogger(audit.NewLogger(eventbus.New(repositories.NewEventRepository(gdb))))
+	// fake records the event types, which the audit-trail test asserts.
+	h.SetAuditLogger(audit.NewLogger(bus))
 
 	o := okapi.NewTestServer(t)
 	jwtCfg := &config.Config{JWTSecret: waTestJWTSecret}
@@ -1232,5 +1265,56 @@ func TestWebAuthnVanishedUserAbortsNotPanics(t *testing.T) {
 	finish := h.do(t, http.MethodPost, "/auth/webauthn/register/finish", token, []byte("{}"))
 	if finish.Code != http.StatusNotFound {
 		t.Fatalf("register finish with vanished user status = %d, want 404", finish.Code)
+	}
+}
+
+// TestWebAuthnAuditTrail pins the passkey audit trail end-to-end: enrollment
+// begin, enrollment completion, passkey login (issued through the shared
+// session path), rename, and removal each leave their event in the audit
+// trail, in the order the flows ran.
+func TestWebAuthnAuditTrail(t *testing.T) {
+	h := newWaHarness(t, false)
+	waSeedUser(t, h, false)
+	auth := newWATestAuthenticator(t)
+	stored := h.waRegister(t, auth)
+	token := waUserToken(t)
+
+	// Passkey login issues the session (the shared path publishes the event).
+	begin := h.do(t, http.MethodPost, "/auth/webauthn/login/begin", "", []byte(`{"email":"`+waUserMail+`"}`))
+	challenge := waDataMap(t, begin)["challenge"].(string)
+	finish := h.do(t, http.MethodPost, "/auth/webauthn/login/finish", "", waLoginBody(auth.assertionResponse(challenge, waUserHandle())))
+	if finish.Code != http.StatusOK {
+		t.Fatalf("login finish status = %d, want 200 (body %s)", finish.Code, finish.Body.String())
+	}
+
+	// Rename, then remove the credential.
+	rename := h.do(t, http.MethodPut, "/auth/webauthn/credentials/"+stored.ID, token, []byte(`{"name":"Renamed key"}`))
+	if rename.Code != http.StatusOK {
+		t.Fatalf("rename status = %d, want 200 (body %s)", rename.Code, rename.Body.String())
+	}
+	del := h.do(t, http.MethodDelete, "/auth/webauthn/credentials/"+stored.ID, token, nil)
+	if del.Code != http.StatusNoContent {
+		t.Fatalf("delete status = %d, want 204 (body %s)", del.Code, del.Body.String())
+	}
+
+	want := []string{
+		"user.passkey_registration_started",
+		"user.passkey_registered",
+		"user.passkey_login",
+		"user.passkey_renamed",
+		"user.passkey_removed",
+	}
+	h.state.mu.Lock()
+	recorded := append([]string(nil), h.state.events...)
+	h.state.mu.Unlock()
+
+	pos := 0
+	for _, ev := range recorded {
+		if pos < len(want) && ev == want[pos] {
+			pos++
+		}
+	}
+	if pos != len(want) {
+		t.Fatalf("audit trail %v is missing parts of %v (matched %d/%d)", recorded, want, pos, len(want))
 	}
 }

@@ -117,3 +117,75 @@ describe('Login.vue — GAP-12 forced enrollment', () => {
     expect(wrapper.find('[id="2fa-code"]').exists()).toBe(true)
   })
 })
+
+// R-10: the 2FA challenge accepts a single-use recovery code in place of the
+// TOTP code, so a lost authenticator does not lock the account out. The field
+// must not strip letters/dashes (the old 6-digit-only normalization made a
+// recovery code impossible to enter) and the typed value must reach the store
+// login call verbatim.
+describe('Login.vue — R-10 recovery codes in the 2FA step', () => {
+  it('accepts a recovery code and submits it as the second factor', async () => {
+    loginImpl.impl = async () => {
+      throw { requires2FA: true }
+    }
+    const wrapper = await mountLogin()
+    await submitCredentials(wrapper)
+
+    const calls: unknown[][] = []
+    loginImpl.impl = async (...args: unknown[]) => {
+      calls.push(args)
+      return { token: 'jwt' }
+    }
+
+    const codeInput = wrapper.find('[id="2fa-code"]')
+    // A recovery code is 8 characters plus the separator — the field must
+    // hold it (the old maxlength was 6).
+    expect(Number(codeInput.attributes('maxlength'))).toBeGreaterThanOrEqual(9)
+    await codeInput.setValue('ABCD-EFGH')
+    await flushPromises()
+    // Letters and the dash are not stripped by the input handling.
+    expect((codeInput.element as HTMLInputElement).value).toBe('ABCD-EFGH')
+    // A recovery code never auto-submits: no call until the form is submitted.
+    expect(calls).toHaveLength(0)
+
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0][2]).toBe('ABCD-EFGH')
+    expect(routerPush).toHaveBeenCalled()
+  })
+
+  it('still auto-submits a complete 6-digit TOTP code', async () => {
+    loginImpl.impl = async () => {
+      throw { requires2FA: true }
+    }
+    const wrapper = await mountLogin()
+    await submitCredentials(wrapper)
+
+    const calls: unknown[][] = []
+    loginImpl.impl = async (...args: unknown[]) => {
+      calls.push(args)
+      return { token: 'jwt' }
+    }
+
+    await wrapper.find('[id="2fa-code"]').setValue('123456')
+    await flushPromises()
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0][2]).toBe('123456')
+  })
+
+  it('traps pure digit input at 6 characters but leaves recovery codes alone', async () => {
+    loginImpl.impl = async () => {
+      throw { requires2FA: true }
+    }
+    const wrapper = await mountLogin()
+    await submitCredentials(wrapper)
+
+    const codeInput = wrapper.find('[id="2fa-code"]')
+    await codeInput.setValue('1234567')
+    await flushPromises()
+    expect((codeInput.element as HTMLInputElement).value).toBe('123456')
+  })
+})

@@ -19,14 +19,20 @@
 
 package models
 
-import "time"
+import (
+	"time"
+
+	"github.com/goposta/posta/internal/services/crypto"
+	"gorm.io/gorm"
+)
 
 // WebAuthnCredential is one registered passkey (R-19). The primary key is the
 // base64url credential ID the WebAuthn protocol itself assigns — the same
 // identifier a client's navigator.credentials lookup reports — so registration,
 // listing and removal all key on the authenticator's own value. The public key
-// is stored base64-encoded and never serialized (json:"-"), and the user-facing
-// Name column backs the dashboard's rename action.
+// is stored base64-encoded, encrypted at rest through the crypto service, and
+// never serialized (json:"-"); the user-facing Name column backs the
+// dashboard's rename action.
 type WebAuthnCredential struct {
 	// ID is the base64url credential ID (the WebAuthn credential record's `id`).
 	ID string `json:"id" gorm:"primaryKey;size:1024"`
@@ -35,7 +41,8 @@ type WebAuthnCredential struct {
 	// Name is the user-facing label ("MacBook Touch ID", …).
 	Name string `json:"name"`
 	// PublicKey is the credential public key, base64 (std) encoded of the raw
-	// COSE key bytes. Never exposed through the API.
+	// COSE key bytes, AES-256-GCM encrypted at rest (crypto.Encrypt). Never
+	// exposed through the API.
 	PublicKey string `json:"-" gorm:"not null"`
 	// AttestationType is the attestation type conveyed at registration
 	// (none, basic, …).
@@ -50,4 +57,36 @@ type WebAuthnCredential struct {
 	LastUsedAt *time.Time `json:"last_used_at"`
 	// CreatedAt is the registration time.
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// BeforeSave encrypts the credential public key before writing to the
+// database (crypto.Encrypt, AES-256-GCM at rest). Without a configured
+// POSTA_ENCRYPTION_KEY the key is stored as-is rather than failing the
+// registration: a credential public key is not a secret, and blocking
+// passkey enrollment over an absent deployment secret would trade a working
+// (already-public) value for an outage.
+func (c *WebAuthnCredential) BeforeSave(tx *gorm.DB) error {
+	if c.PublicKey == "" || crypto.IsEncrypted(c.PublicKey) {
+		return nil
+	}
+	encrypted, err := crypto.Encrypt(c.PublicKey)
+	if err != nil {
+		return nil // encryption disabled — documented degradation above
+	}
+	c.PublicKey = encrypted
+	return nil
+}
+
+// AfterFind decrypts the stored public key back to its base64 form so the
+// WebAuthn service can decode the COSE key bytes for every ceremony.
+func (c *WebAuthnCredential) AfterFind(tx *gorm.DB) error {
+	if c.PublicKey == "" || !crypto.IsEncrypted(c.PublicKey) {
+		return nil
+	}
+	plaintext, err := crypto.Decrypt(c.PublicKey)
+	if err != nil {
+		return nil // degrade gracefully — an unreadable row must not 500 listing
+	}
+	c.PublicKey = plaintext
+	return nil
 }

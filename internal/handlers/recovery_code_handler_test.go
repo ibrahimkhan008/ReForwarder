@@ -31,6 +31,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
@@ -300,7 +301,9 @@ func TestRecoveryCodeGenerateAndConsume(t *testing.T) {
 	if n := state.count(7); n != recoveryCodeCount {
 		t.Fatalf("stored %d unused codes, want %d", n, recoveryCodeCount)
 	}
-	// Only bcrypt digests are stored: no row may carry the plaintext.
+	// Only bcrypt digests are stored: no row may carry the plaintext, and no
+	// digest may equal another's (unique salt) or verify against a different
+	// code — a leaked digest cannot stand in for a second code.
 	for _, r := range state.unusedByUser(7) {
 		if !strings.HasPrefix(r.codeHash, "$2") {
 			t.Fatalf("stored digest %q is not a bcrypt hash", r.codeHash)
@@ -309,6 +312,15 @@ func TestRecoveryCodeGenerateAndConsume(t *testing.T) {
 			if r.codeHash == code || r.codeHash == normalizeRecoveryCode(code) {
 				t.Fatal("a code was stored in plaintext form")
 			}
+		}
+		verifies := 0
+		for _, code := range codes {
+			if bcrypt.CompareHashAndPassword([]byte(r.codeHash), []byte(normalizeRecoveryCode(code))) == nil {
+				verifies++
+			}
+		}
+		if verifies != 1 {
+			t.Fatalf("stored digest verifies against %d codes, want exactly 1 (hash reuse)", verifies)
 		}
 	}
 

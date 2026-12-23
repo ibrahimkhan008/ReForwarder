@@ -124,6 +124,11 @@ func (h *WebAuthnHandler) BeginRegistration(c *okapi.Context) error {
 		return c.AbortInternalServerError("failed to start passkey registration")
 	}
 
+	if h.audit != nil {
+		h.audit.LogCtx(c, "user.passkey_registration_started",
+			"Passkey registration started", nil)
+	}
+
 	// The Response member marshals to exactly the PublicKeyCredentialCreationOptions
 	// dictionary the browser's create() call expects.
 	return ok(c, creation.Response)
@@ -327,6 +332,10 @@ func (h *WebAuthnHandler) RenameCredential(c *okapi.Context, req *RenameWebAuthn
 			return c.AbortNotFound("passkey not found")
 		}
 		return c.AbortInternalServerError("failed to rename passkey")
+	}
+	if h.audit != nil {
+		h.audit.LogCtx(c, "user.passkey_renamed",
+			"Passkey renamed", map[string]any{"credential_id": req.ID, "name": name})
 	}
 	return ok(c, okapi.M{"message": "passkey renamed"})
 }

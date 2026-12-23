@@ -79,13 +79,18 @@ watch(requires2FA, (on) => {
   if (on) nextTick(() => codeInput.value?.focus())
 })
 
+// R-10: the same field accepts a single-use recovery code (letters + dash)
+// when the authenticator is lost. Pure digit input stays TOTP-shaped —
+// truncated to 6 and auto-submitted on the sixth digit — while input carrying
+// letters is left untouched for the user to submit manually.
 watch(twoFactorCode, (val) => {
-  const digits = val.replace(/\D/g, '').slice(0, 6)
+  codeError.value = ''
+  if (!/^\d+$/.test(val)) return
+  const digits = val.slice(0, 6)
   if (digits !== val) {
     twoFactorCode.value = digits
     return
   }
-  codeError.value = ''
   if (digits.length === 6 && !loading.value) handleLogin()
 })
 
@@ -134,7 +139,7 @@ async function handleLogin() {
   codeError.value = ''
   if (requires2FA.value) {
     if (!twoFactorCode.value) {
-      codeError.value = 'Enter the 6-digit code from your authenticator app.'
+      codeError.value = 'Enter the code from your authenticator app, or a recovery code.'
       return
     }
   } else {
@@ -318,7 +323,7 @@ function resetLogin() {
           <small v-if="passwordError" id="password-error" class="form-error">{{ passwordError }}</small>
           <Transition name="fade">
             <p v-if="capsOn" class="caps-hint">
-              <span class="mdi mdi-apple-keyboard-caps"></span> Caps Lock is on
+              <span class="mdi mdi-apple-keyboard-caps"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#chevron-up" width="24" height="24"></use></svg></span> Caps Lock is on
             </p>
           </Transition>
         </div>
@@ -334,14 +339,14 @@ function resetLogin() {
             class="form-input totp-input"
             :class="{ 'form-input-error': codeError }"
             placeholder="000000"
-            maxlength="6"
-            inputmode="numeric"
+            maxlength="12"
             autocomplete="one-time-code"
             :disabled="loading"
             :aria-invalid="!!codeError"
             :aria-describedby="codeError ? 'code-error' : undefined"
           />
           <small v-if="codeError" id="code-error" class="form-error">{{ codeError }}</small>
+          <small class="form-hint">Lost your authenticator? One of your recovery codes works here too.</small>
         </div>
       </template>
       <button v-if="!ssoMode" type="submit" class="btn btn-primary auth-btn" :disabled="loading">
@@ -442,6 +447,13 @@ function resetLogin() {
   display: block;
   font-size: 12px;
   color: var(--danger-text);
+  margin-top: 6px;
+}
+
+.form-hint {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
   margin-top: 6px;
 }
 
